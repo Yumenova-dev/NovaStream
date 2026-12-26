@@ -159,9 +159,9 @@ class AnimeXin : MainAPI() {
             else -> "${request.data}&page=$page"
         }
 
-        val document = app.get(
+        val document = cfGet(
             pageUrl,
-            headers = siteHeaders()
+            "$mainUrl/"
         ).document
 
         val items = if (isLatest) {
@@ -189,10 +189,16 @@ class AnimeXin : MainAPI() {
         query: String,
         page: Int
     ): SearchResponseList? {
-        val document = app.get(
-            if (page <= 1) "$mainUrl/" else "$mainUrl/page/$page/",
-            params = mapOf("s" to query),
-            headers = siteHeaders()
+        val searchUrl = if (page <= 1) {
+            "$mainUrl/"
+        } else {
+            "$mainUrl/page/$page/"
+        }
+
+        val document = cfGet(
+            searchUrl,
+            "$mainUrl/",
+            params = mapOf("s" to query)
         ).document
 
         val items = cards(document.selectFirst(".listupd"))
@@ -243,9 +249,9 @@ class AnimeXin : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         var seriesUrl = fixUrl(url)
 
-        var document = app.get(
+        var document = cfGet(
             seriesUrl,
-            headers = siteHeaders()
+            "$mainUrl/"
         ).document
 
         // If an episode URL is opened, find its series page.
@@ -263,9 +269,9 @@ class AnimeXin : MainAPI() {
             if (!series.isNullOrBlank()) {
                 seriesUrl = fixUrl(series)
 
-                document = app.get(
+                document = cfGet(
                     seriesUrl,
-                    headers = siteHeaders()
+                    "$mainUrl/"
                 ).document
             }
         }
@@ -622,12 +628,9 @@ private suspend fun loadAnimeXin(
     subtitleCallback: (SubtitleFile) -> Unit,
     callback: (ExtractorLink) -> Unit
 ): Boolean {
-    val doc = app.get(
+    val doc = cfGet(
         pageUrl,
-        headers = mapOf(
-            "User-Agent" to ANIMEXIN_UA,
-            "Referer" to siteReferer
-        )
+        siteReferer
     ).document
 
     // Keep the mirror option's text together with its decoded iframe URL.
