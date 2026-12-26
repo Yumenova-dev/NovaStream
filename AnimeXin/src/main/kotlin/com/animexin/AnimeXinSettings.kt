@@ -10,7 +10,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -108,6 +107,7 @@ private fun settingsText(
         text = value
         textSize = size
         setTextColor(color)
+
         if (bold) {
             setTypeface(null, Typeface.BOLD)
         }
@@ -124,8 +124,15 @@ private fun settingsButton(
         isAllCaps = false
         textSize = 14f
         setTextColor(Color.WHITE)
-        background = rounded(Color.rgb(105, 72, 180), context.dp(14).toFloat())
-        setOnClickListener { action() }
+
+        background = rounded(
+            Color.rgb(105, 72, 180),
+            context.dp(14).toFloat()
+        )
+
+        setOnClickListener {
+            action()
+        }
     }
 }
 
@@ -136,15 +143,18 @@ private fun settingsSwitch(
     initial: Boolean,
     onChanged: (Boolean) -> Unit
 ): LinearLayout {
+
     val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+
         setPadding(
             context.dp(16),
             context.dp(14),
             context.dp(12),
             context.dp(14)
         )
+
         background = rounded(
             Color.rgb(35, 32, 49),
             context.dp(16).toFloat()
@@ -153,6 +163,7 @@ private fun settingsSwitch(
 
     val textColumn = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+
         layoutParams = LinearLayout.LayoutParams(
             0,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -181,17 +192,21 @@ private fun settingsSwitch(
         LinearLayout.LayoutParams.MATCH_PARENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     )
+
     descriptionParams.topMargin = context.dp(5)
     textColumn.addView(descriptionView, descriptionParams)
 
     val toggle = Switch(context).apply {
         isChecked = initial
-        thumbTintList = android.content.res.ColorStateList.valueOf(
-            Color.WHITE
-        )
-        trackTintList = android.content.res.ColorStateList.valueOf(
-            Color.rgb(139, 103, 220)
-        )
+
+        thumbTintList =
+            android.content.res.ColorStateList.valueOf(Color.WHITE)
+
+        trackTintList =
+            android.content.res.ColorStateList.valueOf(
+                Color.rgb(139, 103, 220)
+            )
+
         setOnCheckedChangeListener { _, checked ->
             onChanged(checked)
         }
@@ -213,12 +228,14 @@ fun showSettings(context: Context) {
 
     val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+
         setPadding(
             context.dp(20),
             context.dp(22),
             context.dp(20),
             context.dp(18)
         )
+
         background = rounded(
             Color.rgb(19, 17, 29),
             context.dp(24).toFloat()
@@ -226,6 +243,7 @@ fun showSettings(context: Context) {
     }
 
     val scroll = ScrollView(context)
+
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
     }
@@ -256,9 +274,9 @@ fun showSettings(context: Context) {
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     )
+
     subtitleParams.topMargin = context.dp(5)
     header.addView(subtitle, subtitleParams)
-
     content.addView(header)
 
     val section = settingsText(
@@ -273,25 +291,26 @@ fun showSettings(context: Context) {
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     )
+
     sectionParams.topMargin = context.dp(26)
     sectionParams.bottomMargin = context.dp(12)
     content.addView(section, sectionParams)
 
-    val protection = settingsSwitch(
-        context,
-        "Cloudflare Protection",
-        "Enable or disable Cloudflare challenge handling.",
-        CfStore.enabled
-    ) {
-        CfStore.enabled = it
-    }
-
-    content.addView(protection)
+    content.addView(
+        settingsSwitch(
+            context,
+            "Cloudflare Protection",
+            "Enable or disable Cloudflare challenge handling.",
+            CfStore.enabled
+        ) {
+            CfStore.enabled = it
+        }
+    )
 
     val autoOpen = settingsSwitch(
         context,
         "Automatically Open WebView",
-        "Open the verification page when a challenge is detected.",
+        "Open verification when a challenge is detected.",
         CfStore.autoOpen
     ) {
         CfStore.autoOpen = it
@@ -301,6 +320,7 @@ fun showSettings(context: Context) {
         LinearLayout.LayoutParams.MATCH_PARENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     )
+
     autoParams.topMargin = context.dp(10)
     content.addView(autoOpen, autoParams)
 
@@ -316,6 +336,7 @@ fun showSettings(context: Context) {
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     )
+
     actionsParams.topMargin = context.dp(26)
     actionsParams.bottomMargin = context.dp(10)
     content.addView(actionsTitle, actionsParams)
@@ -347,6 +368,7 @@ fun showSettings(context: Context) {
         LinearLayout.LayoutParams.MATCH_PARENT,
         context.dp(48)
     )
+
     clearParams.topMargin = context.dp(10)
     content.addView(clear, clearParams)
 
@@ -361,10 +383,12 @@ fun showSettings(context: Context) {
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     )
+
     noteParams.topMargin = context.dp(20)
     content.addView(note, noteParams)
 
     scroll.addView(content)
+
     root.addView(
         scroll,
         LinearLayout.LayoutParams(
@@ -382,6 +406,7 @@ fun showSettings(context: Context) {
         LinearLayout.LayoutParams.MATCH_PARENT,
         context.dp(46)
     )
+
     closeParams.topMargin = context.dp(14)
     root.addView(close, closeParams)
 
@@ -390,6 +415,7 @@ fun showSettings(context: Context) {
 
     dialog.window?.apply {
         setBackgroundDrawableResource(android.R.color.transparent)
+
         setLayout(
             context.dp(360),
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -404,18 +430,22 @@ fun showCheck(
     onDone: (Boolean) -> Unit
 ) {
     val handler = Handler(Looper.getMainLooper())
+
     val dialog = Dialog(
         context,
         android.R.style.Theme_DeviceDefault_NoActionBar
     )
 
     val web = WebView(context)
+
     web.settings.javaScriptEnabled = true
     web.settings.domStorageEnabled = true
     web.settings.userAgentString = CF_UA
 
-    CookieManager.getInstance().setAcceptCookie(true)
-    CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+    CookieManager.getInstance().apply {
+        setAcceptCookie(true)
+        setAcceptThirdPartyCookies(web, true)
+    }
 
     var solved = false
 
@@ -427,8 +457,10 @@ fun showCheck(
 
             if ("cf_clearance=" in cookies) {
                 solved = true
+
                 CfStore.cookie = cookies
                 CfStore.userAgent = web.settings.userAgentString
+
                 CookieManager.getInstance().flush()
                 dialog.dismiss()
             } else {
@@ -443,6 +475,7 @@ fun showCheck(
             pageUrl: String?
         ) {
             super.onPageFinished(view, pageUrl)
+
             handler.removeCallbacks(poll)
             handler.post(poll)
         }
@@ -458,6 +491,7 @@ fun showCheck(
     }
 
     dialog.show()
+
     dialog.window?.setLayout(
         LinearLayout.LayoutParams.MATCH_PARENT,
         LinearLayout.LayoutParams.MATCH_PARENT
@@ -480,8 +514,10 @@ private fun NiceResponse.isCloudflareBlocked(): Boolean {
 
 suspend fun cfGet(
     url: String,
-    referer: String
+    referer: String,
+    params: Map<String, String> = emptyMap()
 ): NiceResponse {
+
     suspend fun request(): NiceResponse {
         val headers = mutableMapOf(
             "User-Agent" to CfStore.userAgent.ifBlank { CF_UA },
@@ -492,7 +528,11 @@ suspend fun cfGet(
             headers["Cookie"] = CfStore.cookie
         }
 
-        return app.get(url, headers = headers)
+        return app.get(
+            url,
+            params = params,
+            headers = headers
+        )
     }
 
     val first = request()
@@ -520,12 +560,16 @@ suspend fun cfGet(
             if (activity == null) {
                 result.complete(false)
             } else {
-                showCheck(activity, url) {
-                    result.complete(it)
+                showCheck(activity, url) { solved ->
+                    result.complete(solved)
                 }
             }
         }
 
-        if (result.await()) request() else retry
+        if (result.await()) {
+            request()
+        } else {
+            retry
+        }
     }
 }
