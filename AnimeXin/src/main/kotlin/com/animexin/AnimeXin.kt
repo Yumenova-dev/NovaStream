@@ -18,13 +18,18 @@ class AnimeXin : MainAPI() {
     )
 
     override val mainPage = mainPageOf(
-        "$mainUrl/anime/?type=&sub=&order=update" to "Latest",
-        "$mainUrl/anime/?status=&order=popular" to "Popular",
-        "$mainUrl/anime/?status=&order=title" to "A-Z"
+        mainPage("$mainUrl/anime/?type=&sub=&order=update", "Latest"),
+        mainPage("$mainUrl/anime/?status=&order=popular", "Popular", true),
+        mainPage("$mainUrl/anime/?status=&order=title", "A-Z"),
+        mainPage("$mainUrl/anime/?status=&type=movie&sub=&order=", "Movies"),
+        mainPage("$mainUrl/anime/?status=&type=&sub=raw&order=", "RAW")
     )
 
-    private fun parseAnimeCards(document: org.jsoup.nodes.Document): List<SearchResponse> {
+    private fun parseAnimeCards(
+        document: org.jsoup.nodes.Document
+    ): List<SearchResponse> {
         return document.select(".listupd .bs").mapNotNull { card ->
+
             val link = card.selectFirst("a.tip")
                 ?: card.selectFirst("a")
                 ?: return@mapNotNull null
@@ -39,11 +44,14 @@ class AnimeXin : MainAPI() {
                 ?: return@mapNotNull null
 
             val image = card.selectFirst("img")
+
             val poster = image?.let {
-                it.attr("data-src").ifBlank {
-                    it.attr("src")
-                }
-            }
+                it.attr("src")
+                    .ifBlank { it.attr("data-src") }
+                    .ifBlank { it.attr("data-lazy-src") }
+                    .ifBlank { it.attr("data-original") }
+            }?.takeIf { it.isNotBlank() }
+                ?.let { fixUrl(it) }
 
             val typeText = card.selectFirst(".typez")
                 ?.text()
@@ -56,8 +64,8 @@ class AnimeXin : MainAPI() {
                 TvType.Anime
             }
 
-            newAnimeSearchResponse(title, url, tvType) {
-                posterUrl = poster?.takeIf { it.isNotBlank() }
+            newAnimeSearchResponse(title, fixUrl(url), tvType) {
+                posterUrl = poster
             }
         }
     }
@@ -82,7 +90,7 @@ class AnimeXin : MainAPI() {
         ) != null
 
         return newHomePageResponse(
-            request.name,
+            request,
             results,
             hasNext
         )
