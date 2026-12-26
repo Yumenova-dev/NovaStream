@@ -45,7 +45,11 @@ subprojects {
     }
 
     android {
-        namespace = "com.novastream"
+        namespace = "com.example"
+
+        buildFeatures {
+            buildConfig = true
+        }
 
         defaultConfig {
             minSdk = 21
