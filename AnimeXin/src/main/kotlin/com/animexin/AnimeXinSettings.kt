@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -392,7 +393,7 @@ fun showSettings(context: Context) {
     root.addView(
         scroll,
         LinearLayout.LayoutParams(
-            LinearLayout.MATCH_PARENT,
+            LinearLayout.LayoutParams.MATCH_PARENT,
             0,
             1f
         )
@@ -493,8 +494,8 @@ fun showCheck(
     dialog.show()
 
     dialog.window?.setLayout(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.MATCH_PARENT
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
     )
 
     web.loadUrl(url)
