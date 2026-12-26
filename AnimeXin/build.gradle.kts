@@ -11,7 +11,7 @@ cloudstream {
     status = 1
     tvTypes = listOf("Anime")
     language = "en"
-    iconUrl = "https://animexin.dev/favicon.ico"
+    iconUrl = "https://www.google.com/s2/favicons?domain=animexin.dev&sz=128"
 }
 
 android {
