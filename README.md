@@ -1,58 +1,72 @@
-**⚠️ This is currently under development, dont use it yet if you're not comfortable with constantly merging new changes**
+<div align="center">
+  <img src="novastream-logo.png" width="220" alt="NovaStream Logo">NovaStream
 
-# `Cloudstream3 Plugin Repo Template`
+One Repository. Multiple Possibilities.
 
-Template for a [Cloudstream3](https://github.com/recloudstream) plugin repo
+A community-driven extension repository for CloudStream.
 
-**⚠️ Make sure you check "Include all branches" when using this template**
+"Platform" (https://img.shields.io/badge/Platform-CloudStream-purple)
+"Language" (https://img.shields.io/badge/Language-Kotlin-blue)
+"Status" (https://img.shields.io/badge/Status-Active%20Development-success)
 
- 
-## Getting started with writing your first plugin
+</div>---
 
-This template includes 1 example plugin.
+About NovaStream
 
-1. Open the root build.gradle.kts, read the comments and replace all the placeholders
-2. Familiarize yourself with the project structure. Most files are commented
-3. Build or deploy your first plugin using:
-   - Windows: `.\gradlew.bat ExampleProvider:make` or `.\gradlew.bat ExampleProvider:deployWithAdb`
-   - Linux & Mac: `./gradlew ExampleProvider:make` or `./gradlew ExampleProvider:deployWithAdb`
+NovaStream is an independent community-driven repository of extensions for CloudStream.
 
+Our goal is to bring multiple providers together in one convenient place, continuously expanding the CloudStream experience through new extensions, improvements, and features.
 
-## Granting All Files Access on Newer Android Devices
+Features
 
-For local plugin testing, you need to grant the app "All Files Access" on newer Android devices (Android 11 and above). Here’s how to do it:
+- Multiple provider extensions
+- Content browsing and search
+- Detailed information and episode listings
+- Poster and artwork support
+- Video source extraction
+- Support for multiple streaming hosts
+- Continuous development and improvements
 
-### Using ADB
+Installation
 
-* `adb shell appops set --uid PACKAGE_NAME MANAGE_EXTERNAL_STORAGE allow`
-* Replace `PACKAGE_NAME` with the name of the package for the Cloudstream3 version you are using:
-   - debug: `com.lagradost.cloudstream3.prerelease.debug`
-   - prerelease: `com.lagradost.cloudstream3.prerelease`
-   - stable: `com.lagradost.cloudstream3`
+1. Open CloudStream.
+2. Navigate to the Extensions or Repository section.
+3. Add the NovaStream repository URL.
+4. Refresh the repository.
+5. Browse and install available extensions.
 
-### Manually
+Repository URL
 
-1. **Open Settings**: Go to your device’s Settings menu.
+Copy the URL below and paste it into CloudStream.
 
-2. **Navigate to Special Access**:
-   - Tap on "Apps & notifications" or "Apps".
-   - Select "Special app access" or "Special access".
+https://raw.githubusercontent.com/Yumenova-dev/NovaStream/builds/repo.json
 
-3. **Select All Files Access**:
-   - Tap on "All files access".
-   - It may be under the three vertical dots menu towards the top of the screen.
+Development
 
-4. **Grant Access to the App**: Find the app in the list and tap on it to toggle it, if it is not already enabled.
+NovaStream extensions are developed using Kotlin and the CloudStream extension framework.
 
-6. **Restart the App**: Close and reopen the app to apply the changes.
+New providers and features may be added over time.
 
+Contributions
 
-## License
+Suggestions, bug reports, and contributions are welcome.
 
-Everything in this repo is released into the public domain. You may use it however you want with no conditions whatsoever
+If you encounter an issue, please report it with relevant details so it can be investigated.
 
+Disclaimer
 
-## Attribution
+NovaStream is an independent community project and is not officially affiliated with or endorsed by CloudStream or any third-party websites.
 
-This template as well as the gradle plugin and the whole plugin system is **heavily** based on [Aliucord](https://github.com/Aliucord).
-*Go use it, it's a great mobile discord client mod!*
+All trademarks and content belong to their respective owners. Users are responsible for complying with applicable laws and the terms of the services they access.
+
+Credits
+
+- "CloudStream" (https://github.com/recloudstream) — Extension framework
+
+---
+
+<div align="center">NovaStream
+
+Streaming, simplified.
+
+</div>
