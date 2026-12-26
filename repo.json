@@ -1,0 +1,10 @@
+
+{
+  "name": "NovaStream",
+  "description": "One Repository. Multiple Possibilities.",
+  "iconUrl": "https://raw.githubusercontent.com/Yumenova-dev/NovaStream/master/novastream-logo.png",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/Yumenova-dev/NovaStream/builds/plugins.json"
+  ]
+}
