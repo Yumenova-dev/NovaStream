@@ -1,3 +1,4 @@
+
 package com.animexin
 
 import com.lagradost.cloudstream3.*
@@ -7,6 +8,7 @@ class AnimeXin : MainAPI() {
     override var name = "AnimeXin"
     override var mainUrl = "https://animexin.dev"
     override var lang = "en"
+
     override val hasMainPage = true
 
     override val supportedTypes = setOf(
@@ -17,15 +19,29 @@ class AnimeXin : MainAPI() {
 
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Latest",
-        "$mainUrl/" to "Popular",
-        "$mainUrl/" to "A-Z"
+        "$mainUrl/anime/?order=popular" to "Popular",
+        "$mainUrl/anime/?order=title" to "A-Z"
     )
+
+    override suspend fun getMainPage(
+        page: Int,
+        request: MainPageRequest
+    ): HomePageResponse {
+        return newHomePageResponse(
+            listOf(
+                HomePageList(
+                    request.name,
+                    emptyList()
+                )
+            )
+        )
+    }
 
     override suspend fun search(
         query: String,
         page: Int
     ): SearchResponseList? {
-        return null
+        return newSearchResponseList(emptyList())
     }
 
     override suspend fun load(url: String): LoadResponse? {
