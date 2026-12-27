@@ -1,4 +1,3 @@
-
 package com.animexin.browse
 
 import com.lagradost.cloudstream3.HomePageList
@@ -16,7 +15,9 @@ import java.net.URLEncoder
 
 object NovaBrowseHome {
     const val CATEGORY_ROW_DATA = "novastream://browse/categories"
+
     private const val CATEGORY_PATH = "/__novastream_browse__/"
+
     private const val CATEGORY_IMAGE =
         "https://raw.githubusercontent.com/Yumenova-dev/NovaStream/master/novastream-logo.png"
 
@@ -27,20 +28,31 @@ object NovaBrowseHome {
 
     fun sectionFromUrl(api: MainAPI, url: String): String? {
         val prefix = "${api.mainUrl.trimEnd('/')}$CATEGORY_PATH"
+
         if (!url.startsWith(prefix)) return null
+
         val encoded = url.removePrefix(prefix)
             .substringBefore('?')
             .substringBefore('#')
             .substringBefore('/')
-        return runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrNull()
+
+        return runCatching {
+            URLDecoder.decode(encoded, "UTF-8")
+        }.getOrNull()
     }
 
     fun mainPage(content: List<MainPageData>): List<MainPageData> {
-        return listOf(MainPageData("Categories", CATEGORY_ROW_DATA, true)) + content
+        return listOf(
+            MainPageData("Categories", CATEGORY_ROW_DATA, true)
+        ) + content
     }
 
-    fun rowPage(api: MainAPI, request: MainPageRequest): HomePageResponse? {
+    fun rowPage(
+        api: MainAPI,
+        request: MainPageRequest
+    ): HomePageResponse? {
         if (request.data != CATEGORY_ROW_DATA) return null
+
         val cards = NovaCategories.sections.map { section ->
             api.newMovieSearchResponse(
                 section.title,
@@ -50,15 +62,24 @@ object NovaBrowseHome {
                 posterUrl = CATEGORY_IMAGE
             }
         }
+
         return newHomePageResponse(
-            listOf(HomePageList(request.name, cards, true)),
+            listOf(
+                HomePageList(request.name, cards, true)
+            ),
             false
         )
     }
 
-    fun categoryResponse(api: MainAPI, sectionId: String): LoadResponse? {
-        val section = NovaCategories.findSection(sectionId) ?: return null
+    suspend fun categoryResponse(
+        api: MainAPI,
+        sectionId: String
+    ): LoadResponse? {
+        val section = NovaCategories.findSection(sectionId)
+            ?: return null
+
         val url = categoryUrl(api, section.id)
+
         return api.newMovieLoadResponse(
             "${section.title} · Category",
             url,
@@ -73,9 +94,12 @@ object NovaBrowseHome {
     }
 
     fun isHomePreview(): Boolean {
-        val names = Thread.currentThread().stackTrace.map { it.className }
+        val names = Thread.currentThread().stackTrace
+            .map { it.className }
+
         return names.any {
-            it.contains("HomeViewModel") || it.contains("HomeParentItemAdapterPreview")
+            it.contains("HomeViewModel") ||
+                it.contains("HomeParentItemAdapterPreview")
         }
     }
 }
