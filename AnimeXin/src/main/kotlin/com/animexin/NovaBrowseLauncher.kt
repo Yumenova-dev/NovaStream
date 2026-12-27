@@ -31,6 +31,13 @@ object NovaBrowseLauncher {
             .show()
     }
 
+    /**
+     * Entry point used by the category URL router.
+     */
+    fun openCategory(context: Context, api: AnimeXin) {
+        openBrowse(context, api)
+    }
+
     private fun openBrowse(context: Context, api: AnimeXin) {
         val browser = NovaBrowse(
             mainUrl = api.mainUrl,
