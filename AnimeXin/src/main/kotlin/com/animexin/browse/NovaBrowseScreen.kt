@@ -3,7 +3,6 @@ package com.animexin.browse
 
 import android.app.Dialog
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -15,6 +14,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -32,15 +32,15 @@ import java.net.URL
 
 object NovaBrowseScreen {
 
-    private val pageBackground = Color.rgb(19, 17, 29)
-    private val purple = Color.rgb(145, 95, 230)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(190, 185, 205)
-    private val cardBackground = Color.rgb(34, 30, 47)
-
     private const val PREFS = "novastream_browse_preferences"
     private const val PREF_VIEW = "view_mode"
     private const val PREF_SIZE = "poster_size"
+
+    private val background = Color.rgb(19, 17, 29)
+    private val cardColor = Color.rgb(34, 30, 47)
+    private val purple = Color.rgb(145, 95, 230)
+    private val white = Color.WHITE
+    private val muted = Color.rgb(190, 185, 205)
 
     private enum class ViewMode(val label: String) {
         GRID("Grid"),
@@ -57,102 +57,95 @@ object NovaBrowseScreen {
     private fun Context.dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private fun makeButton(
-        context: Context,
-        text: String,
-        action: () -> Unit
-    ): Button {
-        return Button(context).apply {
-            this.text = text
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(white)
-
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(48, 39, 68))
-                cornerRadius = context.dp(12).toFloat()
-                setStroke(context.dp(1), purple)
-            }
-
-            setOnClickListener { action() }
-            isFocusable = true
-        }
-    }
-
-    private fun makeLabel(
+    private fun label(
         context: Context,
         value: String,
         size: Float = 16f
-    ): TextView {
-        return TextView(context).apply {
-            text = value
-            textSize = size
-            setTextColor(white)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(
-                context.dp(4),
-                context.dp(12),
-                context.dp(4),
-                context.dp(6)
-            )
-        }
+    ) = TextView(context).apply {
+        text = value
+        textSize = size
+        setTextColor(white)
+        setTypeface(null, Typeface.BOLD)
+        setPadding(
+            context.dp(4),
+            context.dp(12),
+            context.dp(4),
+            context.dp(6)
+        )
     }
 
-    private fun makeSpinner(
+    private fun button(
         context: Context,
-        labels: List<String>,
+        value: String,
+        action: () -> Unit
+    ) = Button(context).apply {
+        text = value
+        isAllCaps = false
+        textSize = 14f
+        setTextColor(white)
+        background = GradientDrawable().apply {
+            setColor(Color.rgb(48, 39, 68))
+            cornerRadius = context.dp(12).toFloat()
+            setStroke(context.dp(1), purple)
+        }
+        isFocusable = true
+        setOnClickListener { action() }
+    }
+
+    private fun spinner(
+        context: Context,
+        values: List<String>,
         selected: Int,
         onSelected: (Int) -> Unit
     ): Spinner {
-        val spinner = Spinner(context)
+        return Spinner(context).apply {
+            val adapter = ArrayAdapter(
+                context,
+                android.R.layout.simple_spinner_item,
+                values
+            )
 
-        val adapter = ArrayAdapter(
-            context,
-            android.R.layout.simple_spinner_item,
-            labels
-        )
+            adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+            )
 
-        adapter.setDropDownViewResource(
-            android.R.layout.simple_spinner_dropdown_item
-        )
+            this.adapter = adapter
+            setSelection(
+                selected.coerceIn(
+                    0,
+                    (values.size - 1).coerceAtLeast(0)
+                ),
+                false
+            )
 
-        spinner.adapter = adapter
-        spinner.setSelection(selected.coerceIn(
-            0,
-            (labels.size - 1).coerceAtLeast(0)
-        ), false)
+            var initial = true
 
-        var firstSelection = true
+            onItemSelectedListener =
+                object : AdapterView.OnItemSelectedListener {
+                    override fun onNothingSelected(
+                        parent: AdapterView<*>?
+                    ) = Unit
 
-        spinner.onItemSelectedListener =
-            object : AdapterView.OnItemSelectedListener {
-
-                override fun onNothingSelected(
-                    parent: AdapterView<*>?
-                ) = Unit
-
-                override fun onItemSelected(
-                    parent: AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long
-                ) {
-                    if (firstSelection) {
-                        firstSelection = false
-                        return
+                    override fun onItemSelected(
+                        parent: AdapterView<*>?,
+                        view: View?,
+                        position: Int,
+                        id: Long
+                    ) {
+                        if (initial) {
+                            initial = false
+                        } else {
+                            onSelected(position)
+                        }
                     }
-
-                    onSelected(position)
                 }
-            }
-
-        return spinner
+        }
     }
 
-    private suspend fun downloadPoster(
+    private suspend fun loadPoster(
         url: String,
         headers: Map<String, String>
-    ): Bitmap? = withContext(Dispatchers.IO) {
+    ) = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
 
         try {
@@ -216,8 +209,7 @@ object NovaBrowseScreen {
         var loading = false
         var hasNext = false
 
-        lateinit var refresh: () -> Unit
-        lateinit var renderItems: (List<SearchResponse>) -> Unit
+        lateinit var reload: () -> Unit
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -227,10 +219,19 @@ object NovaBrowseScreen {
                 context.dp(16),
                 context.dp(12)
             )
-            setBackgroundColor(pageBackground)
+            setBackgroundColor(background)
         }
 
-        val heading = makeLabel(
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            addView(content)
+        }
+
+        val heading = label(
             context,
             "NOVASTREAM  •  DONGHUA",
             21f
@@ -265,18 +266,11 @@ object NovaBrowseScreen {
             orientation = LinearLayout.VERTICAL
         }
 
-        val resultsTitle = makeLabel(context, "RESULTS")
-
         val status = TextView(context).apply {
             text = "Loading..."
             textSize = 13f
             setTextColor(muted)
-            setPadding(
-                0,
-                context.dp(6),
-                0,
-                context.dp(8)
-            )
+            setPadding(0, context.dp(6), 0, context.dp(8))
         }
 
         val results = LinearLayout(context).apply {
@@ -290,24 +284,15 @@ object NovaBrowseScreen {
             gravity = Gravity.CENTER
         }
 
-        val scrollContent = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val scroll = ScrollView(context).apply {
-            isFillViewport = true
-            addView(scrollContent)
-        }
-
-        scrollContent.addView(heading)
-        scrollContent.addView(subtitle)
-        scrollContent.addView(makeLabel(context, "SEARCH"))
-        scrollContent.addView(search)
-        scrollContent.addView(controls)
-        scrollContent.addView(resultsTitle)
-        scrollContent.addView(status)
-        scrollContent.addView(results)
-        scrollContent.addView(pagination)
+        content.addView(heading)
+        content.addView(subtitle)
+        content.addView(label(context, "SEARCH"))
+        content.addView(search)
+        content.addView(controls)
+        content.addView(label(context, "RESULTS"))
+        content.addView(status)
+        content.addView(results)
+        content.addView(pagination)
 
         root.addView(
             scroll,
@@ -318,143 +303,7 @@ object NovaBrowseScreen {
             )
         )
 
-        fun addFilter(filter: NovaCategories.Filter) {
-            controls.addView(
-                makeLabel(context, filter.title, 14f)
-            )
-
-            val choices = listOf(
-                NovaCategories.Option(
-                    "",
-                    "Any ${filter.title}"
-                )
-            ) + filter.options
-
-            val spinner = makeSpinner(
-                context,
-                choices.map { it.label },
-                choices.indexOfFirst {
-                    it.value == request.filters[filter.id]
-                }.coerceAtLeast(0)
-            ) { position ->
-                if (loading) return@makeSpinner
-
-                val value = choices[position].value
-
-                if (request.filters[filter.id] == value) {
-                    return@makeSpinner
-                }
-
-                request = browser.updateFilter(
-                    request,
-                    filter.id,
-                    value.ifBlank { null }
-                )
-
-                refresh()
-            }
-
-            controls.addView(spinner)
-        }
-
-        val section = NovaCategories.findSection(
-            request.sectionId
-        )
-
-        section?.filters?.forEach {
-            addFilter(it)
-        }
-
-        controls.addView(makeLabel(context, "SORT BY", 14f))
-
-        val sortOptions = section?.sorts.orEmpty()
-
-        val sortSpinner = makeSpinner(
-            context,
-            sortOptions.map { it.label },
-            sortOptions.indexOfFirst {
-                it.value == request.filters[NovaCategories.SORT]
-            }.coerceAtLeast(0)
-        ) { position ->
-            if (loading) return@makeSpinner
-
-            val selected = sortOptions.getOrNull(position)
-                ?: return@makeSpinner
-
-            if (request.filters[NovaCategories.SORT] == selected.value) {
-                return@makeSpinner
-            }
-
-            request = browser.updateSort(
-                request,
-                selected.value
-            )
-
-            refresh()
-        }
-
-        controls.addView(sortSpinner)
-
-        // Display settings
-        controls.addView(makeLabel(context, "VIEW", 14f))
-
-        val viewSpinner = makeSpinner(
-            context,
-            ViewMode.values().map { it.label },
-            viewMode.ordinal
-        ) { position ->
-            viewMode = ViewMode.values()[position]
-
-            preferences.edit()
-                .putString(PREF_VIEW, viewMode.name)
-                .apply()
-
-            renderItems(emptyList())
-            refresh()
-        }
-
-        controls.addView(viewSpinner)
-
-        controls.addView(makeLabel(context, "POSTER SIZE", 14f))
-
-        val sizeSpinner = makeSpinner(
-            context,
-            PosterSize.values().map { it.label },
-            posterSize.ordinal
-        ) { position ->
-            posterSize = PosterSize.values()[position]
-
-            preferences.edit()
-                .putString(PREF_SIZE, posterSize.name)
-                .apply()
-
-            refresh()
-        }
-
-        controls.addView(sizeSpinner)
-
-        val searchButton = makeButton(
-            context,
-            "Search"
-        ) {
-            request = browser.updateQuery(
-                request,
-                search.text.toString()
-            )
-            refresh()
-        }
-
-        val resetButton = makeButton(
-            context,
-            "Reset filters"
-        ) {
-            request = browser.reset(request)
-            search.setText("")
-            refresh()
-        }
-
-        controls.addView(searchButton)
-        controls.addView(resetButton)
+        val section = NovaCategories.findSection(request.sectionId)
 
         fun posterDimensions(): Pair<Int, Int> {
             val width = when (posterSize) {
@@ -463,90 +312,79 @@ object NovaBrowseScreen {
                 PosterSize.SMALLER -> 64
             }
 
-            val height = (width * 1.42f).toInt()
-            return width to height
+            return width to (width * 1.42f).toInt()
         }
 
-        fun createPoster(
-            item: SearchResponse,
-            width: Int,
-            height: Int
-        ): LinearLayout {
-            val container = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-            }
+        fun createPoster(item: SearchResponse): View {
+            val (width, height) = posterDimensions()
 
-            val imageFrame = android.widget.FrameLayout(context).apply {
+            val frame = FrameLayout(context).apply {
                 background = GradientDrawable().apply {
-                    setColor(cardBackground)
+                    setColor(cardColor)
                     cornerRadius = context.dp(8).toFloat()
                 }
                 clipToOutline = true
             }
 
-            val image = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(cardBackground)
-            }
-
             val placeholder = TextView(context).apply {
                 text = "🎬"
-                textSize = 27f
+                textSize = 28f
                 gravity = Gravity.CENTER
                 setTextColor(muted)
             }
 
-            imageFrame.addView(
+            val image = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+
+            frame.addView(
                 placeholder,
-                android.widget.FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             )
 
-            imageFrame.addView(
+            frame.addView(
                 image,
-                android.widget.FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
-
-            container.addView(
-                imageFrame,
-                LinearLayout.LayoutParams(
-                    context.dp(width),
-                    context.dp(height)
                 )
             )
 
             val posterUrl = item.posterUrl
 
             if (!posterUrl.isNullOrBlank()) {
+                image.tag = posterUrl
+
                 scope.launch {
-                    val bitmap = downloadPoster(
+                    val bitmap = loadPoster(
                         posterUrl,
                         item.posterHeaders.orEmpty()
                     )
 
-                    if (bitmap != null &&
-                        image.tag == posterUrl
-                    ) {
+                    if (bitmap != null && image.tag == posterUrl) {
                         image.setImageBitmap(bitmap)
                         placeholder.visibility = View.GONE
                     }
                 }
-
-                image.tag = posterUrl
             }
 
-            return container
+            frame.layoutParams = LinearLayout.LayoutParams(
+                context.dp(width),
+                context.dp(height)
+            )
+
+            return frame
         }
 
-        fun makeAnimeCard(
-            item: SearchResponse
-        ): View {
+        fun openItem(item: SearchResponse) {
+            dialog.dismiss()
+            onOpen(item)
+        }
+
+        fun createCard(item: SearchResponse): View {
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -557,22 +395,15 @@ object NovaBrowseScreen {
                     context.dp(8)
                 )
                 background = GradientDrawable().apply {
-                    setColor(cardBackground)
+                    setColor(cardColor)
                     cornerRadius = context.dp(10).toFloat()
                 }
                 isFocusable = true
                 isClickable = true
+                setOnClickListener { openItem(item) }
             }
 
-            val (posterWidth, posterHeight) = posterDimensions()
-
-            val poster = createPoster(
-                item,
-                posterWidth,
-                posterHeight
-            )
-
-            card.addView(poster)
+            card.addView(createPoster(item))
 
             val details = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -585,21 +416,22 @@ object NovaBrowseScreen {
                 )
             }
 
-            val title = TextView(context).apply {
-                text = item.name
-                textSize = 15f
-                setTextColor(white)
-                setTypeface(null, Typeface.BOLD)
-            }
+            details.addView(
+                TextView(context).apply {
+                    text = item.name
+                    textSize = 15f
+                    setTextColor(white)
+                    setTypeface(null, Typeface.BOLD)
+                }
+            )
 
-            val type = TextView(context).apply {
-                text = item.type?.name ?: "Anime"
-                textSize = 12f
-                setTextColor(muted)
-            }
-
-            details.addView(title)
-            details.addView(type)
+            details.addView(
+                TextView(context).apply {
+                    text = item.type?.name ?: "Anime"
+                    textSize = 12f
+                    setTextColor(muted)
+                }
+            )
 
             card.addView(
                 details,
@@ -610,148 +442,127 @@ object NovaBrowseScreen {
                 )
             )
 
-            card.setOnClickListener {
-                dialog.dismiss()
-                onOpen(item)
-            }
-
             return card
         }
 
-        renderItems = { items ->
+        fun renderItems(items: List<SearchResponse>) {
             results.removeAllViews()
 
             if (items.isEmpty()) {
-                if (!loading) {
-                    status.text = "No results found."
-                }
-                return@let
-            }
+                status.text = "No results found."
+            } else {
+                status.text =
+                    "${items.size} results • Page ${request.page}"
 
-            status.text =
-                "${items.size} results • Page ${request.page}"
-
-            when (viewMode) {
-                ViewMode.GRID -> {
-                    val columns = when (posterSize) {
-                        PosterSize.BIGGER -> 2
-                        PosterSize.MEDIUM -> 3
-                        PosterSize.SMALLER -> 4
-                    }
-
-                    items.chunked(columns).forEach { line ->
-                        val row = LinearLayout(context).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.TOP
-                            clipChildren = false
+                when (viewMode) {
+                    ViewMode.GRID -> {
+                        val columns = when (posterSize) {
+                            PosterSize.BIGGER -> 2
+                            PosterSize.MEDIUM -> 3
+                            PosterSize.SMALLER -> 4
                         }
 
-                        line.forEach { item ->
-                            val card = LinearLayout(context).apply {
-                                orientation = LinearLayout.VERTICAL
-                                gravity = Gravity.CENTER
-                                setPadding(
-                                    context.dp(4),
-                                    context.dp(6),
-                                    context.dp(4),
-                                    context.dp(8)
-                                )
-                                isFocusable = true
-                                isClickable = true
-                                background = GradientDrawable().apply {
-                                    setColor(cardBackground)
-                                    cornerRadius = context.dp(9).toFloat()
+                        items.chunked(columns).forEach { group ->
+                            val row = LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.TOP
+                            }
+
+                            group.forEach { item ->
+                                val card = LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    gravity = Gravity.CENTER
+                                    setPadding(
+                                        context.dp(4),
+                                        context.dp(6),
+                                        context.dp(4),
+                                        context.dp(8)
+                                    )
+                                    background = GradientDrawable().apply {
+                                        setColor(cardColor)
+                                        cornerRadius = context.dp(9).toFloat()
+                                    }
+                                    isFocusable = true
+                                    isClickable = true
+                                    setOnClickListener { openItem(item) }
                                 }
-                            }
 
-                            val (w, h) = posterDimensions()
+                                card.addView(createPoster(item))
 
-                            card.addView(createPoster(item, w, h))
+                                card.addView(
+                                    TextView(context).apply {
+                                        text = item.name
+                                        textSize = 12f
+                                        setTextColor(white)
+                                        maxLines = 2
+                                        gravity = Gravity.CENTER
+                                        setPadding(
+                                            context.dp(2),
+                                            context.dp(5),
+                                            context.dp(2),
+                                            context.dp(2)
+                                        )
+                                    },
+                                    LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT
+                                    )
+                                )
 
-                            val title = TextView(context).apply {
-                                text = item.name
-                                textSize = 12f
-                                setTextColor(white)
-                                maxLines = 2
-                                gravity = Gravity.CENTER
-                                setPadding(
-                                    context.dp(2),
-                                    context.dp(5),
-                                    context.dp(2),
-                                    context.dp(2)
+                                row.addView(
+                                    card,
+                                    LinearLayout.LayoutParams(
+                                        0,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        1f
+                                    ).apply {
+                                        setMargins(
+                                            context.dp(4),
+                                            context.dp(4),
+                                            context.dp(4),
+                                            context.dp(4)
+                                        )
+                                    }
                                 )
                             }
 
-                            card.addView(
-                                title,
+                            repeat(columns - group.size) {
+                                row.addView(
+                                    View(context),
+                                    LinearLayout.LayoutParams(0, 1, 1f)
+                                )
+                            }
+
+                            results.addView(row)
+                        }
+                    }
+
+                    ViewMode.COMPACT -> {
+                        items.forEach { item ->
+                            results.addView(
+                                createCard(item),
                                 LinearLayout.LayoutParams(
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT
-                                )
-                            )
-
-                            card.setOnClickListener {
-                                dialog.dismiss()
-                                onOpen(item)
-                            }
-
-                            row.addView(
-                                card,
-                                LinearLayout.LayoutParams(
-                                    0,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                                    1f
                                 ).apply {
-                                    setMargins(
-                                        context.dp(4),
-                                        context.dp(4),
-                                        context.dp(4),
-                                        context.dp(4)
-                                    )
+                                    bottomMargin = context.dp(6)
                                 }
                             )
                         }
+                    }
 
-                        repeat(columns - line.size) {
-                            row.addView(
-                                View(context),
-                                LinearLayout.LayoutParams(0, 1, 1f)
+                    ViewMode.LIST -> {
+                        items.forEach { item ->
+                            results.addView(
+                                createCard(item),
+                                LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT
+                                ).apply {
+                                    bottomMargin = context.dp(4)
+                                }
                             )
                         }
-
-                        results.addView(row)
-                    }
-                }
-
-                ViewMode.COMPACT -> {
-                    items.forEach { item ->
-                        val card = makeAnimeCard(item)
-
-                        results.addView(
-                            card,
-                            LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
-                            ).apply {
-                                bottomMargin = context.dp(6)
-                            }
-                        )
-                    }
-                }
-
-                ViewMode.LIST -> {
-                    items.forEach { item ->
-                        val card = makeAnimeCard(item)
-
-                        results.addView(
-                            card,
-                            LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
-                            ).apply {
-                                bottomMargin = context.dp(4)
-                            }
-                        )
                     }
                 }
             }
@@ -762,20 +573,20 @@ object NovaBrowseScreen {
 
             if (request.page > 1) {
                 pagination.addView(
-                    makeButton(context, "Previous") {
+                    button(context, "Previous") {
                         request = request.copy(
                             page = (request.page - 1).coerceAtLeast(1)
                         )
-                        refresh()
+                        reload()
                     }
                 )
             }
 
             if (hasNext) {
                 pagination.addView(
-                    makeButton(context, "Next") {
+                    button(context, "Next") {
                         request = browser.nextPage(request)
-                        refresh()
+                        reload()
                     }
                 )
             }
@@ -792,11 +603,9 @@ object NovaBrowseScreen {
             scope.launch {
                 try {
                     val response = browser.load(request)
-
                     hasNext = response.hasNext
                     renderItems(response.items)
                     updatePagination()
-
                 } catch (error: Exception) {
                     status.text =
                         "Error: ${error.message ?: "Unable to load results"}"
@@ -806,9 +615,120 @@ object NovaBrowseScreen {
             }
         }
 
-        refresh = {
-            loadResults()
+        reload = { loadResults() }
+
+        section?.filters?.forEach { filter ->
+            controls.addView(label(context, filter.title, 14f))
+
+            val choices = listOf(
+                NovaCategories.Option(
+                    "",
+                    "Any ${filter.title}"
+                )
+            ) + filter.options
+
+            val selected = choices.indexOfFirst {
+                it.value == request.filters[filter.id]
+            }.coerceAtLeast(0)
+
+            controls.addView(
+                spinner(
+                    context,
+                    choices.map { it.label },
+                    selected
+                ) { position ->
+                    if (!loading) {
+                        val value = choices[position].value
+
+                        request = browser.updateFilter(
+                            request,
+                            filter.id,
+                            value.ifBlank { null }
+                        )
+
+                        reload()
+                    }
+                }
+            )
         }
+
+        controls.addView(label(context, "SORT BY", 14f))
+
+        val sortOptions = section?.sorts.orEmpty()
+
+        controls.addView(
+            spinner(
+                context,
+                sortOptions.map { it.label },
+                sortOptions.indexOfFirst {
+                    it.value == request.filters[NovaCategories.SORT]
+                }.coerceAtLeast(0)
+            ) { position ->
+                if (!loading) {
+                    sortOptions.getOrNull(position)?.let { selected ->
+                        request = browser.updateSort(
+                            request,
+                            selected.value
+                        )
+                        reload()
+                    }
+                }
+            }
+        )
+
+        controls.addView(label(context, "VIEW", 14f))
+
+        controls.addView(
+            spinner(
+                context,
+                ViewMode.values().map { it.label },
+                viewMode.ordinal
+            ) { position ->
+                viewMode = ViewMode.values()[position]
+
+                preferences.edit()
+                    .putString(PREF_VIEW, viewMode.name)
+                    .apply()
+
+                reload()
+            }
+        )
+
+        controls.addView(label(context, "POSTER SIZE", 14f))
+
+        controls.addView(
+            spinner(
+                context,
+                PosterSize.values().map { it.label },
+                posterSize.ordinal
+            ) { position ->
+                posterSize = PosterSize.values()[position]
+
+                preferences.edit()
+                    .putString(PREF_SIZE, posterSize.name)
+                    .apply()
+
+                reload()
+            }
+        )
+
+        controls.addView(
+            button(context, "Search") {
+                request = browser.updateQuery(
+                    request,
+                    search.text.toString()
+                )
+                reload()
+            }
+        )
+
+        controls.addView(
+            button(context, "Reset filters") {
+                request = browser.reset(request)
+                search.setText("")
+                reload()
+            }
+        )
 
         dialog.setContentView(root)
 
@@ -823,7 +743,6 @@ object NovaBrowseScreen {
             ViewGroup.LayoutParams.MATCH_PARENT
         )
 
-        searchButton.requestFocus()
         loadResults()
     }
 }
