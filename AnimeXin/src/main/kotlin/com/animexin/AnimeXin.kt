@@ -12,7 +12,7 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.withTimeoutOrNull
 
-class AnimeXin : MainAPI() {
+class AnimeXin : NovaBrowseHostAPI() {
 
     override var mainUrl = "https://animexin.dev"
     override var name = "AnimeXin"
