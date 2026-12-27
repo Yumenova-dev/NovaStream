@@ -15,7 +15,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import com.lagradost.cloudstream3.SearchResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +24,7 @@ import kotlinx.coroutines.launch
 
 object NovaBrowseScreen {
 
-    private val background = Color.rgb(19, 17, 29)
+    private val pageBackground = Color.rgb(19, 17, 29)
     private val purple = Color.rgb(145, 95, 230)
     private val white = Color.WHITE
     private val muted = Color.rgb(190, 185, 205)
@@ -43,12 +42,17 @@ object NovaBrowseScreen {
             isAllCaps = false
             textSize = 14f
             setTextColor(white)
+
             background = GradientDrawable().apply {
                 setColor(Color.rgb(48, 39, 68))
                 cornerRadius = context.dp(12).toFloat()
                 setStroke(context.dp(1), purple)
             }
-            setOnClickListener { action() }
+
+            setOnClickListener {
+                action()
+            }
+
             isFocusable = true
         }
     }
@@ -63,6 +67,7 @@ object NovaBrowseScreen {
             textSize = size
             setTextColor(white)
             setTypeface(null, Typeface.BOLD)
+
             setPadding(
                 context.dp(4),
                 context.dp(12),
@@ -89,15 +94,19 @@ object NovaBrowseScreen {
         var request = NovaBrowse.Request()
         var loading = false
 
+        lateinit var refresh: () -> Unit
+
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+
             setPadding(
                 context.dp(16),
                 context.dp(12),
                 context.dp(16),
                 context.dp(12)
             )
-            setBackgroundColor(background)
+
+            setBackgroundColor(pageBackground)
         }
 
         val heading = makeLabel(
@@ -118,12 +127,14 @@ object NovaBrowseScreen {
             textSize = 15f
             setTextColor(white)
             setHintTextColor(muted)
+
             setPadding(
                 context.dp(12),
                 context.dp(8),
                 context.dp(12),
                 context.dp(8)
             )
+
             background = GradientDrawable().apply {
                 setColor(Color.rgb(38, 34, 51))
                 cornerRadius = context.dp(10).toFloat()
@@ -144,7 +155,13 @@ object NovaBrowseScreen {
             text = "Choose filters or search."
             textSize = 13f
             setTextColor(muted)
-            setPadding(0, context.dp(6), 0, context.dp(8))
+
+            setPadding(
+                0,
+                context.dp(6),
+                0,
+                context.dp(8)
+            )
         }
 
         val results = LinearLayout(context).apply {
@@ -192,7 +209,10 @@ object NovaBrowseScreen {
             )
 
             val choices = listOf(
-                NovaCategories.Option("", "Any ${filter.title}")
+                NovaCategories.Option(
+                    "",
+                    "Any ${filter.title}"
+                )
             ) + filter.options
 
             val spinner = Spinner(context)
@@ -210,6 +230,7 @@ object NovaBrowseScreen {
             spinner.adapter = adapter
 
             val selected = request.filters[filter.id]
+
             val selectedIndex = choices.indexOfFirst {
                 it.value == selected
             }
@@ -331,6 +352,7 @@ object NovaBrowseScreen {
                 request,
                 search.text.toString()
             )
+
             refresh()
         }
 
@@ -340,9 +362,10 @@ object NovaBrowseScreen {
         ) {
             request = browser.reset(request)
             search.setText("")
+
             loading = true
 
-            section?.filters?.forEachIndexed { index, filter ->
+            section?.filters?.forEachIndexed { index, _ ->
                 val spinner = controls.getChildAt(
                     index * 2 + 1
                 ) as? Spinner
@@ -351,6 +374,7 @@ object NovaBrowseScreen {
             }
 
             sortSpinner.setSelection(0)
+
             loading = false
             refresh()
         }
@@ -366,17 +390,20 @@ object NovaBrowseScreen {
                 return
             }
 
-            status.text = "${items.size} results • Page ${request.page}"
+            status.text =
+                "${items.size} results • Page ${request.page}"
 
             items.forEach { item ->
                 val card = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
+
                     setPadding(
                         context.dp(12),
                         context.dp(8),
                         context.dp(12),
                         context.dp(8)
                     )
+
                     background = GradientDrawable().apply {
                         setColor(Color.rgb(34, 30, 47))
                         cornerRadius = context.dp(10).toFloat()
@@ -427,6 +454,7 @@ object NovaBrowseScreen {
                         request = request.copy(
                             page = (request.page - 1).coerceAtLeast(1)
                         )
+
                         refresh()
                     }
                 )
@@ -458,14 +486,15 @@ object NovaBrowseScreen {
                     updatePagination(response.hasNext)
 
                 } catch (error: Exception) {
-                    status.text = "Error: ${error.message ?: "Unable to load results"}"
+                    status.text =
+                        "Error: ${error.message ?: "Unable to load results"}"
                 } finally {
                     loading = false
                 }
             }
         }
 
-        fun refresh() {
+        refresh = {
             loadResults()
         }
 
