@@ -1,7 +1,6 @@
+
 package com.animexin
 
-import android.os.Handler
-import android.os.Looper
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
@@ -413,19 +412,12 @@ class AnimeXin : NovaBrowseHostAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
 
-        // Play on a category page reopens the Browse screen.
-        val categoryId = NovaBrowseHome.sectionFromUrl(this, data)
-
-        if (categoryId != null) {
-            val activity = CommonActivity.activity
-
-            if (activity != null) {
-                Handler(Looper.getMainLooper()).postDelayed({
-                    NovaBrowseLauncher.openCategory(activity, this)
-                }, 700L)
-            }
-
-            throw ErrorLoadingException("Browse category opened")
+        // The Browse screen is already launched by load().
+        // Never launch it a second time from the placeholder page's Play action.
+        if (NovaBrowseHome.sectionFromUrl(this, data) != null) {
+            throw ErrorLoadingException(
+                "Open Browse from the Donghua category"
+            )
         }
 
         return loadAnimeXin(
