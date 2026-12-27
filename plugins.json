@@ -1,10 +1,10 @@
 [
     {
         "iconUrl": "https://www.google.com/s2/favicons?domain=animexin.dev&sz=128",
-        "fileHash": "sha256-e759e7a2f479023a75b9f5c243e630f6f91a80ba176436474aae9f82e673bbd7",
+        "fileHash": "sha256-9606ab923c704c8879d88d9bf24fcc87e60e10987203f1abb1eae6c5007bd814",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Yumenova-dev/NovaStream",
-        "fileSize": 36944,
+        "fileSize": 59913,
         "status": 1,
         "language": "en",
         "authors": [
@@ -13,7 +13,7 @@
         "tvTypes": [
             "Anime"
         ],
-        "version": 2,
+        "version": 3,
         "internalName": "AnimeXin",
         "description": "AnimeXin anime streaming provider",
         "url": "https://raw.githubusercontent.com/Yumenova-dev/NovaStream/builds/AnimeXin.cs3",
