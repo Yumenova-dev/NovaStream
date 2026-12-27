@@ -1,6 +1,8 @@
 
 package com.animexin
 
+import com.csasian.shared.CsBrowse
+import com.csasian.shared.CsCategories
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
@@ -8,6 +10,9 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AnimeXin : MainAPI() {
 
@@ -26,10 +31,85 @@ class AnimeXin : MainAPI() {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
-    private fun siteHeaders() = mapOf(
-        "User-Agent" to userAgent,
-        "Referer" to "$mainUrl/"
-    )
+    private fun siteHeaders(): Map<String, String> {
+        val headers = mutableMapOf(
+            "User-Agent" to CfStore.userAgent.ifBlank { userAgent },
+            "Referer" to "$mainUrl/"
+        )
+        if (CfStore.cookie.isNotBlank()) headers["Cookie"] = CfStore.cookie
+        return headers
+    }
+
+    // ---- Category screen ----
+
+    private fun options(vararg pairs: Pair<String, String>) =
+        pairs.map { (value, label) -> CsCategories.Option(value, label) }
+
+    private val browse = CsBrowse(
+        this,
+        name,
+        listOf(
+            CsBrowse.Section(
+                "donghua",
+                "Donghua",
+                listOf(
+                    CsCategories.Filter(
+                        "genre", "Genre",
+                        options(
+                            "action" to "Action", "adventure" to "Adventure",
+                            "comedy" to "Comedy", "cultivation" to "Cultivation",
+                            "demon" to "Demon", "drama" to "Drama",
+                            "fantasy" to "Fantasy", "historical" to "Historical",
+                            "isekai" to "Isekai", "magic" to "Magic",
+                            "martial-arts" to "Martial Arts", "mystery" to "Mystery",
+                            "mythology" to "Mythology", "over-power" to "Over Power",
+                            "reincarnation" to "Reincarnation", "romance" to "Romance",
+                            "school" to "School", "sci-fi" to "Sci-fi",
+                            "supernatural" to "Supernatural", "time-travel" to "Time Travel",
+                            "war" to "War", "wuxia" to "Wuxia", "xianxia" to "Xianxia"
+                        )
+                    ),
+                    CsCategories.Filter(
+                        "status", "Status",
+                        options(
+                            "ongoing" to "Ongoing", "completed" to "Completed",
+                            "upcoming" to "Upcoming", "hiatus" to "Hiatus"
+                        )
+                    ),
+                    CsCategories.Filter("year", "Year", CsBrowse.years(10))
+                ),
+                options(
+                    "update" to "Latest Update", "latest" to "Latest Added",
+                    "popular" to "Popular", "rating" to "Rating"
+                ),
+                english = "Donghua",
+                glyph = "\uD83D\uDC09"
+            )
+        ),
+        popularSort = "popular"
+    ) { _, filters, query, page ->
+        if (query.isNotBlank()) return@CsBrowse searchOwn(query, page)
+
+        val params = buildString {
+            filters["genre"]?.let { append("genre%5B%5D=").append(it).append('&') }
+            filters["status"]?.let { append("status=").append(it).append('&') }
+            filters["year"]?.let { append("season%5B%5D=").append(it).append('&') }
+            append("order=").append(filters[CsCategories.SORT] ?: "update")
+        }
+
+        val document = cfGet("$mainUrl/anime/?$params&page=$page", "$mainUrl/").document
+        val items = cards(document.selectFirst(".listupd"))
+        items to (items.isNotEmpty() && hasNextLink(document))
+    }
+
+    private fun hasNextLink(document: Document) = document.selectFirst(
+        ".hpage a.r, .pagination a.next, a.r[href*=page=]"
+    ) != null
+
+    fun csCategories(): String = browse.categoriesJson()
+
+    fun csCategoryPage(categoryId: String, filtersJson: String, query: String, page: Int): SearchResponseList =
+        browse.categoryPage(categoryId, filtersJson, query, page)
 
     override val mainPage = mainPageOf(
         mainPage("$mainUrl/anime/?status=&type=&order=update", "Latest Updates", true),
@@ -37,7 +117,7 @@ class AnimeXin : MainAPI() {
         mainPage("$mainUrl/anime/?status=&order=title", "A-Z"),
         mainPage("$mainUrl/anime/?status=&type=movie&sub=&order=", "Movies"),
         mainPage("$mainUrl/anime/?status=&type=&sub=raw&order=", "RAW")
-    )
+    ).let { rows -> if (CfStore.categoriesRow) browse.mainPage(rows) else rows }
 
     private fun imageOf(img: Element?): String? {
         if (img == null) return null
@@ -100,6 +180,8 @@ class AnimeXin : MainAPI() {
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
+        browse.rowPage(request)?.let { return it }
+
         val latestUrl =
             "$mainUrl/anime/?status=&type=&order=update"
 
@@ -142,23 +224,16 @@ class AnimeXin : MainAPI() {
         query: String,
         page: Int
     ): SearchResponseList? {
-        val searchUrl = if (page <= 1) {
-            "$mainUrl/"
-        } else {
-            "$mainUrl/page/$page/"
-        }
+        val (items, hasNext) = searchOwn(query, page)
+        return newSearchResponseList(items, hasNext)
+    }
 
-        val document = cfGet(
-            searchUrl,
-            "$mainUrl/",
-            params = mapOf("s" to query)
-        ).document
-
+    private suspend fun searchOwn(query: String, page: Int): Pair<List<SearchResponse>, Boolean> {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val url = if (page <= 1) "$mainUrl/?s=$encoded" else "$mainUrl/page/$page/?s=$encoded"
+        val document = cfGet(url, "$mainUrl/").document
         val items = cards(document.selectFirst(".listupd"))
-        return newSearchResponseList(
-            items,
-            items.isNotEmpty()
-        )
+        return items to (items.isNotEmpty() && hasNextLink(document))
     }
 
     // Extract episodes from a series page.
@@ -199,6 +274,9 @@ class AnimeXin : MainAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse? {
+        // Must stay first: a category card opens the category screen.
+        browse.load(url)?.let { return it }
+
         var seriesUrl = fixUrl(url)
 
         var document = cfGet(
@@ -256,6 +334,38 @@ class AnimeXin : MainAPI() {
 
         val episodes = findEpisodes(document)
 
+        fun info(label: String): String? = document.select(".info-content .spe span")
+            .firstOrNull {
+                it.selectFirst("b")?.text()?.trim()?.removeSuffix(":")
+                    .equals(label, ignoreCase = true)
+            }
+            ?.text()?.substringAfter(':')?.trim()?.ifBlank { null }
+
+        val kind = info("Type")
+        val status = info("Status")
+        val releaseYear = info("Released")?.let {
+            Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull()
+        }
+        val genres = document.select(".genxed a").map { it.text().trim() }
+            .filter { it.isNotBlank() }
+        val recommended = cards(
+            document.select(".bixbox").firstOrNull {
+                it.selectFirst(".releases h3")?.text()?.contains("Recommended", true) == true
+            }?.selectFirst(".listupd")
+        ).filter { it.url != seriesUrl }
+
+        if (kind?.contains("Movie", true) == true && episodes.size == 1) {
+            return newMovieLoadResponse(title, seriesUrl, TvType.AnimeMovie, episodes[0].data) {
+                posterUrl = poster
+                backgroundPosterUrl = background
+                posterHeaders = siteHeaders()
+                plot = description
+                year = releaseYear
+                tags = genres
+                recommendations = recommended
+            }
+        }
+
         return newAnimeLoadResponse(
             title,
             seriesUrl,
@@ -265,6 +375,14 @@ class AnimeXin : MainAPI() {
             backgroundPosterUrl = background
             posterHeaders = siteHeaders()
             plot = description
+            year = releaseYear
+            tags = genres
+            recommendations = recommended
+            showStatus = when {
+                status?.contains("Completed", true) == true -> ShowStatus.Completed
+                status?.contains("Ongoing", true) == true -> ShowStatus.Ongoing
+                else -> null
+            }
 
             if (episodes.isNotEmpty()) {
                 addEpisodes(DubStatus.Subbed, episodes)
@@ -278,6 +396,9 @@ class AnimeXin : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
+        // Play button on a category page opens the category screen again.
+        browse.reopen(data)
+
         return loadAnimeXin(
             data,
             "$mainUrl/",
@@ -570,6 +691,24 @@ private suspend fun extractAnimeXinRumble(
     }
 }
 
+private fun animeXinSubtitleRank(label: String): Int {
+    val lower = label.lowercase()
+    val language = when {
+        "all sub" in lower -> 2
+        "indo" in lower -> 1
+        "eng" in lower -> 0
+        else -> 3
+    }
+    return if (language == CfStore.subtitle) -1 else language
+}
+
+private fun animeXinHostRank(url: String): Int = when {
+    "ok.ru" in url -> 0
+    "rumble.com" in url -> 1
+    "dailymotion.com" in url -> 2
+    else -> 3
+}
+
 // Main extractor function.
 private suspend fun loadAnimeXin(
     pageUrl: String,
@@ -621,11 +760,6 @@ private suspend fun loadAnimeXin(
 
     var found = false
 
-    val track: (ExtractorLink) -> Unit = {
-        found = true
-        callback(it)
-    }
-
     val normalized = servers
         .filter {
             it.url.isNotBlank() &&
@@ -638,49 +772,53 @@ private suspend fun loadAnimeXin(
             )
         }
         .distinctBy { it.url }
-
-    // Try every available server.
-    normalized.amap { server ->
-        try {
-            val displayName = animeXinDisplayName(
-                server.label,
-                server.url
-            )
-
-            when {
-                "dailymotion.com/embed/video/" in server.url ->
-                    extractAnimeXinDailymotion(
-                        server.url,
-                        displayName,
-                        track
-                    )
-
-                "ok.ru/" in server.url ->
-                    extractAnimeXinOkru(
-                        server.url,
-                        displayName,
-                        track
-                    )
-
-                "rumble.com/embed/" in server.url ->
-                    extractAnimeXinRumble(
-                        server.url,
-                        displayName,
-                        subtitleCallback,
-                        track
-                    )
-
-                else ->
-                    loadExtractor(
-                        server.url,
-                        pageUrl,
-                        subtitleCallback,
-                        track
-                    )
-            }
-        } catch (_: Exception) {
-            // Continue if one server fails.
+        .filterNot { server ->
+            listOf("mega.nz", "d.tube", "odysee.com").any { it in server.url }
         }
+        .sortedWith(
+            compareBy<AnimeXinServer>(
+                { animeXinSubtitleRank(it.label) },
+                { animeXinHostRank(it.url) }
+            )
+        )
+
+    // All servers run together; each one gets at most 10 seconds.
+    val results = normalized.amap { server ->
+        val links = ConcurrentLinkedQueue<ExtractorLink>()
+        val collect: (ExtractorLink) -> Unit = { links.add(it) }
+
+        withTimeoutOrNull(10_000L) {
+            try {
+                val displayName = animeXinDisplayName(
+                    server.label,
+                    server.url
+                )
+
+                when {
+                    "dailymotion.com/embed/video/" in server.url ->
+                        extractAnimeXinDailymotion(server.url, displayName, collect)
+
+                    "ok.ru/" in server.url ->
+                        extractAnimeXinOkru(server.url, displayName, collect)
+
+                    "rumble.com/embed/" in server.url ->
+                        extractAnimeXinRumble(server.url, displayName, subtitleCallback, collect)
+
+                    else ->
+                        loadExtractor(server.url, pageUrl, subtitleCallback, collect)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+
+        links.toList()
+    }
+
+    // Hand links to the app in your preferred order.
+    results.flatten().forEach {
+        found = true
+        callback(it)
     }
 
     return found
