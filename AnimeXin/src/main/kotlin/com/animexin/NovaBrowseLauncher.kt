@@ -56,9 +56,19 @@ object NovaBrowseLauncher {
             }
         )
 
-        NovaBrowseScreen.show(context, browser) { item ->
-            openAnime(context, item)
-        }
+        val activity = CommonActivity.activity as? FragmentActivity
+            ?: context as? FragmentActivity
+
+        NovaBrowseScreen.show(
+            context = context,
+            browser = browser,
+            onOpen = { item ->
+                openAnime(context, item)
+            },
+            onClose = {
+                activity?.onBackPressedDispatcher?.onBackPressed()
+            }
+        )
     }
 
     private fun openAnime(
