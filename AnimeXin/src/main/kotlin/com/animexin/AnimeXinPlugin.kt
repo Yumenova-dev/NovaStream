@@ -1,4 +1,3 @@
-
 package com.animexin
 
 import android.content.Context
@@ -11,10 +10,15 @@ class AnimeXinPlugin : Plugin() {
     override fun load(context: Context) {
         CfStore.init(context)
 
-        registerMainAPI(AnimeXin())
+        val animeXin = AnimeXin()
+
+        registerMainAPI(animeXin)
 
         openSettings = { settingsContext ->
-            showSettings(settingsContext)
+            NovaBrowseLauncher.show(
+                settingsContext,
+                animeXin
+            )
         }
     }
 }
