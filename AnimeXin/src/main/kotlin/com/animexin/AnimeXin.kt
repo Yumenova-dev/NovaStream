@@ -1,8 +1,6 @@
 
 package com.animexin
 
-import com.csasian.shared.CsBrowse
-import com.csasian.shared.CsCategories
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
@@ -40,76 +38,9 @@ class AnimeXin : MainAPI() {
         return headers
     }
 
-    // ---- Category screen ----
-
-    private fun options(vararg pairs: Pair<String, String>) =
-        pairs.map { (value, label) -> CsCategories.Option(value, label) }
-
-    private val browse = CsBrowse(
-        this,
-        name,
-        listOf(
-            CsBrowse.Section(
-                "donghua",
-                "Donghua",
-                listOf(
-                    CsCategories.Filter(
-                        "genre", "Genre",
-                        options(
-                            "action" to "Action", "adventure" to "Adventure",
-                            "comedy" to "Comedy", "cultivation" to "Cultivation",
-                            "demon" to "Demon", "drama" to "Drama",
-                            "fantasy" to "Fantasy", "historical" to "Historical",
-                            "isekai" to "Isekai", "magic" to "Magic",
-                            "martial-arts" to "Martial Arts", "mystery" to "Mystery",
-                            "mythology" to "Mythology", "over-power" to "Over Power",
-                            "reincarnation" to "Reincarnation", "romance" to "Romance",
-                            "school" to "School", "sci-fi" to "Sci-fi",
-                            "supernatural" to "Supernatural", "time-travel" to "Time Travel",
-                            "war" to "War", "wuxia" to "Wuxia", "xianxia" to "Xianxia"
-                        )
-                    ),
-                    CsCategories.Filter(
-                        "status", "Status",
-                        options(
-                            "ongoing" to "Ongoing", "completed" to "Completed",
-                            "upcoming" to "Upcoming", "hiatus" to "Hiatus"
-                        )
-                    ),
-                    CsCategories.Filter("year", "Year", CsBrowse.years(10))
-                ),
-                options(
-                    "update" to "Latest Update", "latest" to "Latest Added",
-                    "popular" to "Popular", "rating" to "Rating"
-                ),
-                english = "Donghua",
-                glyph = "\uD83D\uDC09"
-            )
-        ),
-        popularSort = "popular"
-    ) { _, filters, query, page ->
-        if (query.isNotBlank()) return@CsBrowse searchOwn(query, page)
-
-        val params = buildString {
-            filters["genre"]?.let { append("genre%5B%5D=").append(it).append('&') }
-            filters["status"]?.let { append("status=").append(it).append('&') }
-            filters["year"]?.let { append("season%5B%5D=").append(it).append('&') }
-            append("order=").append(filters[CsCategories.SORT] ?: "update")
-        }
-
-        val document = cfGet("$mainUrl/anime/?$params&page=$page", "$mainUrl/").document
-        val items = cards(document.selectFirst(".listupd"))
-        items to (items.isNotEmpty() && hasNextLink(document))
-    }
-
     private fun hasNextLink(document: Document) = document.selectFirst(
         ".hpage a.r, .pagination a.next, a.r[href*=page=]"
     ) != null
-
-    fun csCategories(): String = browse.categoriesJson()
-
-    fun csCategoryPage(categoryId: String, filtersJson: String, query: String, page: Int): SearchResponseList =
-        browse.categoryPage(categoryId, filtersJson, query, page)
 
     override val mainPage = mainPageOf(
         mainPage("$mainUrl/anime/?status=&type=&order=update", "Latest Updates", true),
@@ -117,7 +48,7 @@ class AnimeXin : MainAPI() {
         mainPage("$mainUrl/anime/?status=&order=title", "A-Z"),
         mainPage("$mainUrl/anime/?status=&type=movie&sub=&order=", "Movies"),
         mainPage("$mainUrl/anime/?status=&type=&sub=raw&order=", "RAW")
-    ).let { rows -> if (CfStore.categoriesRow) browse.mainPage(rows) else rows }
+    )
 
     private fun imageOf(img: Element?): String? {
         if (img == null) return null
@@ -180,8 +111,6 @@ class AnimeXin : MainAPI() {
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
-        browse.rowPage(request)?.let { return it }
-
         val latestUrl =
             "$mainUrl/anime/?status=&type=&order=update"
 
@@ -274,9 +203,6 @@ class AnimeXin : MainAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        // Must stay first: a category card opens the category screen.
-        browse.load(url)?.let { return it }
-
         var seriesUrl = fixUrl(url)
 
         var document = cfGet(
@@ -396,9 +322,6 @@ class AnimeXin : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        // Play button on a category page opens the category screen again.
-        browse.reopen(data)
-
         return loadAnimeXin(
             data,
             "$mainUrl/",
