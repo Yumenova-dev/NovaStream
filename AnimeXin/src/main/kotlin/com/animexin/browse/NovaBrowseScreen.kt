@@ -36,7 +36,8 @@ object NovaBrowseScreen {
     private const val PREF_VIEW = "view_mode"
     private const val PREF_SIZE = "poster_size"
 
-    private val background = Color.rgb(19, 17, 29)
+    // Renamed to avoid conflict with View.background (Drawable).
+    private val pageBackground = Color.rgb(19, 17, 29)
     private val cardColor = Color.rgb(34, 30, 47)
     private val purple = Color.rgb(145, 95, 230)
     private val white = Color.WHITE
@@ -219,7 +220,7 @@ object NovaBrowseScreen {
                 context.dp(16),
                 context.dp(12)
             )
-            setBackgroundColor(background)
+            setBackgroundColor(pageBackground)
         }
 
         val content = LinearLayout(context).apply {
