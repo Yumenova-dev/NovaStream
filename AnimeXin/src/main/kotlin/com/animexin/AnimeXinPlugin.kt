@@ -1,3 +1,4 @@
+
 package com.animexin
 
 import android.content.Context
@@ -15,10 +16,7 @@ class AnimeXinPlugin : Plugin() {
         registerMainAPI(animeXin)
 
         openSettings = { settingsContext ->
-            NovaBrowseLauncher.show(
-                settingsContext,
-                animeXin
-            )
+            showSettings(settingsContext)
         }
     }
 }
