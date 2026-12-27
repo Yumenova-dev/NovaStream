@@ -4,6 +4,7 @@ package com.animexin
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import com.novastream.shared.browse.NovaBrowseHome
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -29,6 +30,9 @@ class AnimeXin : NovaBrowseHostAPI() {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
+    private val categoryImage =
+        "https://raw.githubusercontent.com/Yumenova-dev/NovaStream/master/novastream-logo.png"
+
     private fun siteHeaders(): Map<String, String> {
         val headers = mutableMapOf(
             "User-Agent" to CfStore.userAgent.ifBlank { userAgent },
@@ -42,12 +46,14 @@ class AnimeXin : NovaBrowseHostAPI() {
         ".hpage a.r, .pagination a.next, a.r[href*=page=]"
     ) != null
 
-    override val mainPage = mainPageOf(
-        mainPage("$mainUrl/anime/?status=&type=&order=update", "Latest Updates", true),
-        mainPage("$mainUrl/anime/?status=&order=popular", "Popular"),
-        mainPage("$mainUrl/anime/?status=&order=title", "A-Z"),
-        mainPage("$mainUrl/anime/?status=&type=movie&sub=&order=", "Movies"),
-        mainPage("$mainUrl/anime/?status=&type=&sub=raw&order=", "RAW")
+    override val mainPage = NovaBrowseHome.mainPage(
+        mainPageOf(
+            mainPage("$mainUrl/anime/?status=&type=&order=update", "Latest Updates", true),
+            mainPage("$mainUrl/anime/?status=&order=popular", "Popular"),
+            mainPage("$mainUrl/anime/?status=&order=title", "A-Z"),
+            mainPage("$mainUrl/anime/?status=&type=movie&sub=&order=", "Movies"),
+            mainPage("$mainUrl/anime/?status=&type=&sub=raw&order=", "RAW")
+        )
     )
 
     private fun imageOf(img: Element?): String? {
@@ -111,6 +117,15 @@ class AnimeXin : NovaBrowseHostAPI() {
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
+
+        // Serve the shared Categories row before normal homepage requests.
+        NovaBrowseHome.rowPage(
+            api = this,
+            request = request,
+            sections = novaBrowseSections,
+            tileImageUrl = categoryImage
+        )?.let { return it }
+
         val latestUrl =
             "$mainUrl/anime/?status=&type=&order=update"
 
