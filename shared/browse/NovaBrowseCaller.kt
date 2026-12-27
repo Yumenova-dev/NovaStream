@@ -4,10 +4,10 @@ package com.novastream.shared.browse
 import android.util.Log
 
 /**
- * Identifies why CloudStream is calling a category LoadResponse.
+ * Identifies why CloudStream is loading a Browse category URL.
  *
- * This prevents category previews on the home screen from
- * accidentally opening the Browse interface.
+ * Home-screen previews must not open the browser.
+ * Every other category load is treated as a real category click.
  */
 object NovaBrowseCaller {
 
@@ -24,28 +24,28 @@ object NovaBrowseCaller {
             .stackTrace
             .map { it.className }
 
-        return when {
-            classNames.any {
+        // Prevent the browser from opening while CloudStream
+        // is generating a home-screen preview.
+        if (classNames.any {
                 it.contains("HomeViewModel") ||
                     it.contains("HomeParentItemAdapterPreview")
-            } -> Caller.PREVIEW
-
-            classNames.any {
-                it.contains("ResultViewModel")
-            } -> Caller.DETAILS
-
-            else -> {
-                Log.d(
-                    TAG,
-                    "Category loaded by: " +
-                        classNames.filter {
-                            it.startsWith("com.lagradost") ||
-                                it.startsWith("dev.")
-                        }.distinct().take(8)
-                )
-
-                Caller.OTHER
             }
+        ) {
+            Log.d(TAG, "Category loaded for home preview")
+            return Caller.PREVIEW
         }
+
+        // CloudStream versions may use different navigation
+        // call paths. Any non-preview category load is a click.
+        Log.d(
+            TAG,
+            "Opening Browse. Category load path: " +
+                classNames.filter {
+                    it.startsWith("com.lagradost") ||
+                        it.startsWith("dev.")
+                }.distinct().take(8)
+        )
+
+        return Caller.DETAILS
     }
 }
