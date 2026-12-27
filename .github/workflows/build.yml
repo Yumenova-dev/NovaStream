@@ -75,6 +75,7 @@ jobs:
         run: |
           find "$GITHUB_WORKSPACE/src" -path "*/build/*.cs3" -exec cp {} "$GITHUB_WORKSPACE/builds/" \;
           cp "$GITHUB_WORKSPACE/src/build/plugins.json" "$GITHUB_WORKSPACE/builds/"
+          sed -i 's|raw.githubusercontent.com/Yumenova-dev/NovaStream/builds/|raw.githubusercontent.com/Yumenova-dev/NovaStream/nova-browse-builds/|g' "$GITHUB_WORKSPACE/builds/plugins.json"
 
       - name: Push production builds
         if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
