@@ -17,8 +17,9 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
+import android.graphics.drawable.StateListDrawable
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.app
 import com.lagradost.nicehttp.NiceResponse
@@ -58,6 +59,19 @@ object CfStore {
             prefs?.edit()?.putBoolean("auto_open", value)?.apply()
         }
 
+    var categoriesRow: Boolean
+        get() = prefs?.getBoolean("categories_row", true) ?: true
+        set(value) {
+            prefs?.edit()?.putBoolean("categories_row", value)?.apply()
+        }
+
+    // 0 = English, 1 = Indonesian, 2 = All Subtitles
+    var subtitle: Int
+        get() = prefs?.getInt("subtitle", 0) ?: 0
+        set(value) {
+            prefs?.edit()?.putInt("subtitle", value)?.apply()
+        }
+
     var cookie: String
         get() = prefs?.getString("cookie", "") ?: ""
         set(value) {
@@ -70,358 +84,130 @@ object CfStore {
             prefs?.edit()?.putString("ua", value)?.apply()
         }
 
+    fun expireClearance() {
+        CookieManager.getInstance().apply {
+            setCookie(CF_URL, "cf_clearance=; Max-Age=0; path=/")
+            setCookie(CF_URL, "cf_clearance=; Max-Age=0; path=/; domain=.animexin.dev")
+            flush()
+        }
+    }
+
     fun clear() {
         cookie = ""
         userAgent = ""
-
-        CookieManager.getInstance().apply {
-            setCookie(
-                CF_URL,
-                "cf_clearance=; Max-Age=0; path=/"
-            )
-            flush()
-        }
+        expireClearance()
     }
 }
 
 private fun Context.dp(value: Int): Int =
     (value * resources.displayMetrics.density).toInt()
 
-private fun rounded(
-    color: Int,
-    radius: Float
-): GradientDrawable {
-    return GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = radius
+// White outline when focused, so a TV remote shows where you are.
+private fun Context.buttonBackground(): StateListDrawable {
+    fun shape(focused: Boolean) = GradientDrawable().apply {
+        setColor(if (focused) Color.rgb(105, 72, 180) else Color.rgb(35, 32, 49))
+        cornerRadius = dp(14).toFloat()
+        if (focused) setStroke(dp(3), Color.WHITE)
+    }
+    return StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), shape(true))
+        addState(intArrayOf(android.R.attr.state_pressed), shape(true))
+        addState(intArrayOf(), shape(false))
     }
 }
 
-private fun settingsText(
-    context: Context,
-    value: String,
-    size: Float,
-    color: Int,
-    bold: Boolean = false
-): TextView {
-    return TextView(context).apply {
+private fun LinearLayout.label(value: String, size: Float, color: Int) {
+    val view = TextView(context).apply {
         text = value
         textSize = size
         setTextColor(color)
-
-        if (bold) {
-            setTypeface(null, Typeface.BOLD)
-        }
+        setTypeface(null, Typeface.BOLD)
+        setPadding(0, context.dp(14), 0, context.dp(6))
     }
+    addView(view)
 }
 
-private fun settingsButton(
-    context: Context,
-    title: String,
-    action: () -> Unit
-): Button {
-    return Button(context).apply {
-        text = title
+private fun LinearLayout.option(title: () -> String, action: () -> Unit): Button {
+    val button = Button(context).apply {
+        text = title()
         isAllCaps = false
         textSize = 14f
         setTextColor(Color.WHITE)
-
-        background = rounded(
-            Color.rgb(105, 72, 180),
-            context.dp(14).toFloat()
-        )
-
+        background = context.buttonBackground()
         setOnClickListener {
             action()
+            text = title()
         }
     }
-}
-
-private fun settingsSwitch(
-    context: Context,
-    title: String,
-    description: String,
-    initial: Boolean,
-    onChanged: (Boolean) -> Unit
-): LinearLayout {
-
-    val row = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-
-        setPadding(
-            context.dp(16),
-            context.dp(14),
-            context.dp(12),
-            context.dp(14)
-        )
-
-        background = rounded(
-            Color.rgb(35, 32, 49),
-            context.dp(16).toFloat()
-        )
-    }
-
-    val textColumn = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-
-        layoutParams = LinearLayout.LayoutParams(
-            0,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            1f
-        )
-    }
-
-    textColumn.addView(
-        settingsText(
-            context,
-            title,
-            15f,
-            Color.WHITE,
-            true
-        )
-    )
-
-    val descriptionView = settingsText(
-        context,
-        description,
-        12f,
-        Color.rgb(174, 169, 190)
-    )
-
-    val descriptionParams = LinearLayout.LayoutParams(
+    val params = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
+        context.dp(52)
     )
-
-    descriptionParams.topMargin = context.dp(5)
-    textColumn.addView(descriptionView, descriptionParams)
-
-    val toggle = Switch(context).apply {
-        isChecked = initial
-
-        thumbTintList =
-            android.content.res.ColorStateList.valueOf(Color.WHITE)
-
-        trackTintList =
-            android.content.res.ColorStateList.valueOf(
-                Color.rgb(139, 103, 220)
-            )
-
-        setOnCheckedChangeListener { _, checked ->
-            onChanged(checked)
-        }
-    }
-
-    row.addView(textColumn)
-    row.addView(toggle)
-
-    return row
+    params.topMargin = context.dp(8)
+    addView(button, params)
+    return button
 }
+
+private fun onOff(value: Boolean) = if (value) "ON" else "OFF"
 
 fun showSettings(context: Context) {
     CfStore.init(context)
 
-    val dialog = Dialog(
-        context,
-        android.R.style.Theme_DeviceDefault_NoActionBar
-    )
-
-    val root = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-
-        setPadding(
-            context.dp(20),
-            context.dp(22),
-            context.dp(20),
-            context.dp(18)
-        )
-
-        background = rounded(
-            Color.rgb(19, 17, 29),
-            context.dp(24).toFloat()
-        )
-    }
-
-    val scroll = ScrollView(context)
+    val dialog = Dialog(context, android.R.style.Theme_DeviceDefault_NoActionBar)
 
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+        setPadding(context.dp(20), context.dp(18), context.dp(20), context.dp(18))
+        setBackgroundColor(Color.rgb(19, 17, 29))
     }
 
-    val header = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    val purple = Color.rgb(181, 151, 255)
+    val subtitles = listOf("English", "Indonesian", "All Subtitles")
+
+    content.label("ANIMEXIN SETTINGS", 20f, Color.WHITE)
+
+    content.label("BROWSING", 11f, purple)
+    val first = content.option({ "Categories row: ${onOff(CfStore.categoriesRow)}" }) {
+        CfStore.categoriesRow = !CfStore.categoriesRow
+        Toast.makeText(context, "Restart CloudStream to apply", Toast.LENGTH_SHORT).show()
     }
 
-    header.addView(
-        settingsText(
-            context,
-            "ANIMEXIN",
-            23f,
-            Color.WHITE,
-            true
-        )
-    )
+    content.label("PLAYBACK", 11f, purple)
+    content.option({ "Preferred subtitles: ${subtitles[CfStore.subtitle]}" }) {
+        CfStore.subtitle = (CfStore.subtitle + 1) % subtitles.size
+    }
 
-    val subtitle = settingsText(
-        context,
-        "PREMIUM EXTENSION SETTINGS  •  V2",
-        10f,
-        Color.rgb(181, 151, 255),
-        true
-    )
-
-    val subtitleParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.WRAP_CONTENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
-
-    subtitleParams.topMargin = context.dp(5)
-    header.addView(subtitle, subtitleParams)
-    content.addView(header)
-
-    val section = settingsText(
-        context,
-        "PROTECTION",
-        11f,
-        Color.rgb(181, 151, 255),
-        true
-    )
-
-    val sectionParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.WRAP_CONTENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
-
-    sectionParams.topMargin = context.dp(26)
-    sectionParams.bottomMargin = context.dp(12)
-    content.addView(section, sectionParams)
-
-    content.addView(
-        settingsSwitch(
-            context,
-            "Cloudflare Protection",
-            "Enable or disable Cloudflare challenge handling.",
-            CfStore.enabled
-        ) {
-            CfStore.enabled = it
+    content.label("CLOUDFLARE", 11f, purple)
+    content.option({ "Challenge handling: ${onOff(CfStore.enabled)}" }) {
+        CfStore.enabled = !CfStore.enabled
+    }
+    content.option({ "Open verification automatically: ${onOff(CfStore.autoOpen)}" }) {
+        CfStore.autoOpen = !CfStore.autoOpen
+    }
+    content.option({ "Verify now" }) {
+        dialog.dismiss()
+        showCheck(context, CF_URL) { solved ->
+            val message = if (solved) "Verification saved" else "No verification saved"
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
-    )
-
-    val autoOpen = settingsSwitch(
-        context,
-        "Automatically Open WebView",
-        "Open verification when a challenge is detected.",
-        CfStore.autoOpen
-    ) {
-        CfStore.autoOpen = it
     }
-
-    val autoParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
-
-    autoParams.topMargin = context.dp(10)
-    content.addView(autoOpen, autoParams)
-
-    val actionsTitle = settingsText(
-        context,
-        "MANUAL ACTIONS",
-        11f,
-        Color.rgb(181, 151, 255),
-        true
-    )
-
-    val actionsParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.WRAP_CONTENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
-
-    actionsParams.topMargin = context.dp(26)
-    actionsParams.bottomMargin = context.dp(10)
-    content.addView(actionsTitle, actionsParams)
-
-    val verify = settingsButton(
-        context,
-        "Solve Cloudflare Verification"
-    ) {
-        dialog.dismiss()
-        showCheck(context, CF_URL) {}
-    }
-
-    content.addView(
-        verify,
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            context.dp(48)
-        )
-    )
-
-    val clear = settingsButton(
-        context,
-        "Clear Saved Cookies"
-    ) {
+    content.option({ "Clear saved cookies" }) {
         CfStore.clear()
+        Toast.makeText(context, "Cookies cleared", Toast.LENGTH_SHORT).show()
     }
-
-    val clearParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        context.dp(48)
-    )
-
-    clearParams.topMargin = context.dp(10)
-    content.addView(clear, clearParams)
-
-    val note = settingsText(
-        context,
-        "Your preferences are saved automatically.",
-        11f,
-        Color.rgb(145, 139, 162)
-    )
-
-    val noteParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.WRAP_CONTENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
-
-    noteParams.topMargin = context.dp(20)
-    content.addView(note, noteParams)
-
-    scroll.addView(content)
-
-    root.addView(
-        scroll,
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        )
-    )
-
-    val close = settingsButton(context, "Close") {
+    content.option({ "Close" }) {
         dialog.dismiss()
     }
 
-    val closeParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        context.dp(46)
-    )
-
-    closeParams.topMargin = context.dp(14)
-    root.addView(close, closeParams)
-
-    dialog.setContentView(root)
+    dialog.setContentView(ScrollView(context).apply { addView(content) })
     dialog.show()
 
-    dialog.window?.apply {
-        setBackgroundDrawableResource(android.R.color.transparent)
-
-        setLayout(
-            context.dp(360),
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-    }
+    val screenWidth = context.resources.displayMetrics.widthPixels
+    dialog.window?.setLayout(
+        minOf(context.dp(420), screenWidth - context.dp(24)),
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+    first.requestFocus()
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -441,17 +227,22 @@ fun showCheck(
 
     web.settings.javaScriptEnabled = true
     web.settings.domStorageEnabled = true
-    web.settings.userAgentString = CF_UA
 
     CookieManager.getInstance().apply {
         setAcceptCookie(true)
         setAcceptThirdPartyCookies(web, true)
     }
 
+    // An old cookie would close this screen at once.
+    CfStore.expireClearance()
+
     var solved = false
+    var closed = false
 
     val poll = object : Runnable {
         override fun run() {
+            if (closed) return
+
             val cookies = CookieManager.getInstance()
                 .getCookie(url)
                 .orEmpty()
@@ -485,6 +276,7 @@ fun showCheck(
     dialog.setContentView(web)
 
     dialog.setOnDismissListener {
+        closed = true
         handler.removeCallbacks(poll)
         web.stopLoading()
         web.destroy()
