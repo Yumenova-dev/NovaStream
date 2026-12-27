@@ -4,8 +4,7 @@ package com.animexin.browse
 import com.animexin.AnimeXin
 import com.animexin.CfStore
 import com.animexin.cfGet
-import com.lagradost.cloudstream3.SearchResponse
-import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.*
 import java.net.URL
 import java.net.URLEncoder
 
