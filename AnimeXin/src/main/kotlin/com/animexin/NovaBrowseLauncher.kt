@@ -1,3 +1,4 @@
+
 package com.animexin
 
 import android.app.AlertDialog
@@ -5,6 +6,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.utils.AppContextUtils
 import com.animexin.browse.NovaBrowse
 import com.animexin.browse.NovaBrowseProvider
 import com.animexin.browse.NovaBrowseScreen
@@ -46,46 +49,24 @@ object NovaBrowseLauncher {
             }
         )
 
-        NovaBrowseScreen.show(context, browser) { url ->
-            openAnime(context, url)
+        NovaBrowseScreen.show(context, browser) { item ->
+            openAnime(context, item)
         }
     }
 
-    private fun openAnime(context: Context, url: String) {
+    private fun openAnime(
+        context: Context,
+        item: SearchResponse
+    ) {
         try {
             val activity = CommonActivity.activity
                 ?: context as? FragmentActivity
-                ?: throw IllegalStateException("CloudStream activity unavailable")
+                ?: throw IllegalStateException(
+                    "CloudStream activity unavailable"
+                )
 
-            val mainActivityClass = Class.forName(
-                "com.lagradost.cloudstream3.MainActivity"
-            )
-
-            val companion = mainActivityClass
-                .getField("Companion")
-                .get(null)
-
-            val handler = companion.javaClass.methods.firstOrNull {
-                it.name == "handleAppIntentUrl" &&
-                    it.parameterTypes.size == 4
-            } ?: throw NoSuchMethodException(
-                "CloudStream navigation handler not found"
-            )
-
-            val result = handler.invoke(
-                companion,
-                activity,
-                url,
-                false,
-                null
-            ) as? Boolean ?: false
-
-            if (!result) {
-                Toast.makeText(
-                    context,
-                    "CloudStream could not open this anime",
-                    Toast.LENGTH_LONG
-                ).show()
+            with(AppContextUtils) {
+                activity.loadSearchResult(item)
             }
 
         } catch (error: Exception) {
