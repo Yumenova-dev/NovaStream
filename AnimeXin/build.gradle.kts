@@ -1,9 +1,10 @@
 dependencies {
+    compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
 }
 
-version = 2
+version = 3
 
 cloudstream {
     description = "AnimeXin anime streaming provider"
