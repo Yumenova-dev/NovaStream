@@ -1,11 +1,11 @@
 
 package com.animexin.browse
 
+import com.animexin.AnimeXin
 import com.animexin.CfStore
 import com.animexin.cfGet
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvType
-import com.lagradost.cloudstream3.newAnimeSearchResponse
 import java.net.URL
 import java.net.URLEncoder
 
@@ -16,6 +16,8 @@ object NovaBrowseProvider {
         "AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/131.0 Safari/537.36"
 
+    private val api = AnimeXin()
+
     private fun absoluteUrl(base: String, value: String): String {
         return try {
             URL(URL(base), value).toString()
@@ -24,10 +26,10 @@ object NovaBrowseProvider {
         }
     }
 
-    private fun headers(): Map<String, String> {
+    private fun headers(baseUrl: String): Map<String, String> {
         val result = mutableMapOf(
             "User-Agent" to CfStore.userAgent.ifBlank { USER_AGENT },
-            "Referer" to "https://animexin.dev/"
+            "Referer" to "$baseUrl/"
         )
 
         if (CfStore.cookie.isNotBlank()) {
@@ -41,6 +43,7 @@ object NovaBrowseProvider {
         document: org.jsoup.nodes.Document,
         baseUrl: String
     ): List<SearchResponse> {
+
         return document.select(".listupd article.bs .bsx > a[href]")
             .mapNotNull { anchor ->
 
@@ -66,14 +69,15 @@ object NovaBrowseProvider {
                 }
 
                 val image = anchor.selectFirst("img")
-                val poster = image?.let {
+
+                val poster = image?.let { img ->
                     listOf(
                         "data-src",
                         "data-lazy-src",
                         "data-original",
                         "src"
                     ).firstNotNullOfOrNull { attribute ->
-                        it.attr(attribute)
+                        img.attr(attribute)
                             .trim()
                             .takeIf { value ->
                                 value.isNotBlank() &&
@@ -88,13 +92,13 @@ object NovaBrowseProvider {
                     ?.text()
                     ?.contains("Movie", ignoreCase = true) == true
 
-                newAnimeSearchResponse(
+                api.newAnimeSearchResponse(
                     title,
                     url,
                     if (isMovie) TvType.AnimeMovie else TvType.Anime
                 ) {
                     posterUrl = poster
-                    posterHeaders = headers()
+                    posterHeaders = headers(baseUrl)
                 }
             }
             .distinctBy { it.url }
@@ -104,6 +108,7 @@ object NovaBrowseProvider {
         url: String,
         baseUrl: String
     ): Pair<List<SearchResponse>, Boolean> {
+
         val document = cfGet(url, "$baseUrl/").document
         val items = parseCards(document, baseUrl)
 
@@ -119,6 +124,7 @@ object NovaBrowseProvider {
         page: Int,
         mainUrl: String
     ): Pair<List<SearchResponse>, Boolean> {
+
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
 
         val url = if (page <= 1) {
