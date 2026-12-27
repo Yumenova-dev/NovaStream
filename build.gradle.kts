@@ -51,6 +51,11 @@ subprojects {
             buildConfig = true
         }
 
+        // Shared code compiled into every provider.
+        sourceSets.getByName("main").java.srcDir(
+            rootProject.file("shared")
+        )
+
         defaultConfig {
             minSdk = 21
             compileSdkVersion(35)
