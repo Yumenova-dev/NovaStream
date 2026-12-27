@@ -2,7 +2,7 @@
 name: Build
 
 concurrency:
-  group: "build"
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -10,6 +10,7 @@ on:
     branches:
       - master
       - main
+      - nova-browse
     paths-ignore:
       - '*.md'
 
@@ -24,12 +25,14 @@ jobs:
           path: "src"
 
       - name: Checkout builds
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
           ref: "builds"
           path: "builds"
 
       - name: Clean old builds
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
         run: rm -f $GITHUB_WORKSPACE/builds/*.cs3
 
       - name: Setup JDK 17
@@ -46,10 +49,15 @@ jobs:
           cd $GITHUB_WORKSPACE/src
           chmod +x gradlew
           ./gradlew --no-build-cache --rerun-tasks make makePluginsJson
-          find . -path "*/build/*.cs3" -exec cp {} $GITHUB_WORKSPACE/builds/ \;
-          cp build/plugins.json $GITHUB_WORKSPACE/builds/
+
+      - name: Copy production builds
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+        run: |
+          find $GITHUB_WORKSPACE/src -path "*/build/*.cs3" -exec cp {} $GITHUB_WORKSPACE/builds/ \;
+          cp $GITHUB_WORKSPACE/src/build/plugins.json $GITHUB_WORKSPACE/builds/
 
       - name: Push builds
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
         run: |
           cd $GITHUB_WORKSPACE/builds
           git config --local user.email "actions@github.com"
