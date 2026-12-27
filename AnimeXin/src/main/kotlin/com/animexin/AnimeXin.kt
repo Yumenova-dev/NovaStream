@@ -16,7 +16,6 @@ class AnimeXin : MainAPI() {
     override var lang = "en"
 
     override val hasMainPage = true
-
     override val supportedTypes = setOf(
         TvType.Anime,
         TvType.AnimeMovie,
@@ -33,7 +32,7 @@ class AnimeXin : MainAPI() {
     )
 
     override val mainPage = mainPageOf(
-        mainPage("$mainUrl/", "Latest Updates", true),
+        mainPage("$mainUrl/anime/?status=&type=&order=update", "Latest Updates", true),
         mainPage("$mainUrl/anime/?status=&order=popular", "Popular"),
         mainPage("$mainUrl/anime/?status=&order=title", "A-Z"),
         mainPage("$mainUrl/anime/?status=&type=movie&sub=&order=", "Movies"),
@@ -42,7 +41,6 @@ class AnimeXin : MainAPI() {
 
     private fun imageOf(img: Element?): String? {
         if (img == null) return null
-
         for (attribute in listOf(
             "data-src",
             "data-lazy-src",
@@ -60,18 +58,16 @@ class AnimeXin : MainAPI() {
             .substringBefore(",")
             .trim()
             .substringBefore(" ")
-
         return srcset.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
     }
 
-    // Normal anime cards used by Popular, A-Z, Movies and RAW.
+    // Normal anime cards used by all homepage categories.
     private fun cards(root: Element?): List<SearchResponse> {
         if (root == null) return emptyList()
 
         return root.select("article.bs .bsx > a[href]")
             .mapNotNull { a ->
                 val url = fixUrl(a.attr("href"))
-
                 if (!url.startsWith(mainUrl) ||
                     url.contains("-episode-") ||
                     url.contains("/list-mode")
@@ -85,7 +81,6 @@ class AnimeXin : MainAPI() {
                 if (title.isBlank()) return@mapNotNull null
 
                 val poster = imageOf(a.selectFirst("img"))
-
                 val isMovie = a.selectFirst(".typez")?.text()
                     ?.contains("Movie", ignoreCase = true) == true
 
@@ -101,60 +96,20 @@ class AnimeXin : MainAPI() {
             .distinctBy { it.url }
     }
 
-    // Actual Latest Release episode cards from the homepage.
-    private fun latestUpdateCards(document: Document): List<SearchResponse> {
-        val latestSection = document.selectFirst(".latesthome")?.parent()
-            ?: return emptyList()
-
-        val root = latestSection.selectFirst(".listupd.normal")
-            ?: return emptyList()
-
-        return root.select("article.bs .bsx > a[href]")
-            .mapNotNull { a ->
-                val episodeUrl = fixUrl(a.attr("href"))
-
-                if (!episodeUrl.startsWith(mainUrl) ||
-                    "-episode-" !in episodeUrl
-                ) return@mapNotNull null
-
-                val seriesTitle = a.selectFirst(".egghead .eggtitle")
-                    ?.text()?.trim()
-                    .orEmpty()
-                    .ifBlank { a.attr("title").trim() }
-
-                val episodeTitle = a.selectFirst(".eggmeta .eggepisode")
-                    ?.text()?.trim().orEmpty()
-
-                if (seriesTitle.isBlank()) return@mapNotNull null
-
-                val displayTitle = if (episodeTitle.isNotBlank()) {
-                    "$seriesTitle - $episodeTitle"
-                } else {
-                    seriesTitle
-                }
-
-                val poster = imageOf(a.selectFirst("img"))
-
-                newAnimeSearchResponse(
-                    displayTitle,
-                    episodeUrl,
-                    TvType.Anime
-                ) {
-                    posterUrl = poster
-                    posterHeaders = siteHeaders()
-                }
-            }
-            .distinctBy { it.url }
-    }
-
     override suspend fun getMainPage(
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
-        val isLatest = request.data == "$mainUrl/"
+        val latestUrl =
+            "$mainUrl/anime/?status=&type=&order=update"
+
+        val isLatest = request.data == latestUrl
 
         val pageUrl = when {
-            isLatest -> "$mainUrl/"
+            isLatest && page <= 1 -> latestUrl
+            isLatest ->
+                "$mainUrl/anime/?page=$page&status=&type=&order=update"
+
             page <= 1 -> request.data
             else -> "${request.data}&page=$page"
         }
@@ -164,14 +119,12 @@ class AnimeXin : MainAPI() {
             "$mainUrl/"
         ).document
 
-        val items = if (isLatest) {
-            latestUpdateCards(document)
-        } else {
-            cards(document.selectFirst(".listupd"))
-        }
+        val items = cards(document.selectFirst(".listupd"))
 
+        // Latest Updates keeps loading until an archive page has no cards.
+        // Other categories use the site's normal next-page link.
         val hasNext = if (isLatest) {
-            false
+            items.isNotEmpty()
         } else {
             document.selectFirst(
                 ".hpage a.r, .pagination a.next, a.r[href*=page=]"
@@ -202,7 +155,6 @@ class AnimeXin : MainAPI() {
         ).document
 
         val items = cards(document.selectFirst(".listupd"))
-
         return newSearchResponseList(
             items,
             items.isNotEmpty()
@@ -260,7 +212,6 @@ class AnimeXin : MainAPI() {
                 ".ts-breadcrumb a[href], .year a[href]"
             ).firstOrNull { anchor ->
                 val href = fixUrl(anchor.attr("href"))
-
                 href.startsWith(mainUrl) &&
                     href != "$mainUrl/" &&
                     "-episode-" !in href
@@ -533,7 +484,6 @@ private suspend fun extractAnimeXinOkru(
     }
 
     val hls = meta.path("ondemandHls").asText("")
-
     if (hls.startsWith("http")) {
         emitAnimeXinLink(
             "OK.ru",
@@ -606,7 +556,6 @@ private suspend fun extractAnimeXinRumble(
     }
 
     val captions = json.path("cc").fields()
-
     while (captions.hasNext()) {
         val entry = captions.next()
         val path = entry.value.path("path").asText("")
@@ -637,7 +586,6 @@ private suspend fun loadAnimeXin(
     val servers = doc.select("select.mirror option[value]")
         .mapNotNull { option ->
             val value = option.attr("value").trim()
-
             if (value.isBlank()) return@mapNotNull null
 
             try {
