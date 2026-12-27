@@ -80,7 +80,7 @@ object NovaBrowseScreen {
     fun show(
         context: Context,
         browser: NovaBrowse,
-        onOpen: (String) -> Unit
+        onOpen: (SearchResponse) -> Unit
     ) {
         val dialog = Dialog(
             context,
@@ -427,8 +427,7 @@ object NovaBrowseScreen {
                 card.addView(type)
 
                 card.setOnClickListener {
-                    dialog.dismiss()
-                    onOpen(item.url)
+                    onOpen(item)
                 }
 
                 card.isFocusable = true
