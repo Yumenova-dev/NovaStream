@@ -1,10 +1,9 @@
 
 package com.animexin.browse
 
-import com.animexin.CfStore
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SearchResponseList
-import com.lagradost.cloudstream3.utils.newSearchResponseList
+import com.lagradost.cloudstream3.newSearchResponseList
 import java.net.URLEncoder
 
 class NovaBrowse(
@@ -22,7 +21,6 @@ class NovaBrowse(
 
     fun buildUrl(request: Request): String {
         val filters = request.filters
-
         val params = mutableListOf<String>()
 
         filters["genre"]?.takeIf { it.isNotBlank() }?.let {
@@ -42,7 +40,6 @@ class NovaBrowse(
             ?: "update"
 
         params.add("order=${encode(sort)}")
-
         params.add("page=${request.page.coerceAtLeast(1)}")
 
         return "$mainUrl/anime/?${params.joinToString("&")}"
@@ -58,7 +55,10 @@ class NovaBrowse(
         val result = if (request.query.isNotBlank()) {
             searchProvider(request.query.trim(), page)
         } else {
-            pageProvider(buildUrl(request.copy(page = page)), page)
+            pageProvider(
+                buildUrl(request.copy(page = page)),
+                page
+            )
         }
 
         return newSearchResponseList(
