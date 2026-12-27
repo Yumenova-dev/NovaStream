@@ -1,10 +1,13 @@
-
 package com.animexin
 
+import android.os.Handler
+import android.os.Looper
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.novastream.shared.browse.NovaBrowseHome
+import com.novastream.shared.browse.NovaBrowseCaller
+import com.novastream.shared.browse.NovaBrowseRequest
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -78,7 +81,6 @@ class AnimeXin : NovaBrowseHostAPI() {
         return srcset.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
     }
 
-    // Normal anime cards used by all homepage categories.
     private fun cards(root: Element?): List<SearchResponse> {
         if (root == null) return emptyList()
 
@@ -118,7 +120,6 @@ class AnimeXin : NovaBrowseHostAPI() {
         request: MainPageRequest
     ): HomePageResponse {
 
-        // Serve the shared Categories row before normal homepage requests.
         NovaBrowseHome.rowPage(
             api = this,
             request = request,
@@ -147,8 +148,6 @@ class AnimeXin : NovaBrowseHostAPI() {
 
         val items = cards(document.selectFirst(".listupd"))
 
-        // Latest Updates keeps loading until an archive page has no cards.
-        // Other categories use the site's normal next-page link.
         val hasNext = if (isLatest) {
             items.isNotEmpty()
         } else {
@@ -172,15 +171,22 @@ class AnimeXin : NovaBrowseHostAPI() {
         return newSearchResponseList(items, hasNext)
     }
 
-    private suspend fun searchOwn(query: String, page: Int): Pair<List<SearchResponse>, Boolean> {
+    private suspend fun searchOwn(
+        query: String,
+        page: Int
+    ): Pair<List<SearchResponse>, Boolean> {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val url = if (page <= 1) "$mainUrl/?s=$encoded" else "$mainUrl/page/$page/?s=$encoded"
+        val url = if (page <= 1) {
+            "$mainUrl/?s=$encoded"
+        } else {
+            "$mainUrl/page/$page/?s=$encoded"
+        }
+
         val document = cfGet(url, "$mainUrl/").document
         val items = cards(document.selectFirst(".listupd"))
         return items to (items.isNotEmpty() && hasNextLink(document))
     }
 
-    // Extract episodes from a series page.
     private fun findEpisodes(document: Document): List<Episode> {
         val noise = Regex(
             "\\s*(Multiple Subtitles|Subtitles?|Indonesia English Sub(bed)?)\\s*$",
@@ -218,6 +224,60 @@ class AnimeXin : NovaBrowseHostAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse? {
+
+        // Handle Browse category URLs before normal AnimeXin scraping.
+        val categoryId = NovaBrowseHome.sectionFromUrl(this, url)
+
+        if (categoryId != null) {
+            val section = novaBrowseSections.firstOrNull {
+                it.id == categoryId
+            } ?: return null
+
+            when (NovaBrowseCaller.detect()) {
+                NovaBrowseCaller.Caller.PREVIEW -> {
+                    throw ErrorLoadingException(
+                        "Browse category preview is not available"
+                    )
+                }
+
+                NovaBrowseCaller.Caller.DETAILS -> {
+                    CommonActivity.activity?.let { activity ->
+                        activity.runOnUiThread {
+                            NovaBrowseLauncher.openCategory(activity, this)
+                        }
+                    }
+                }
+
+                NovaBrowseCaller.Caller.OTHER -> {
+                    // Keep the synthetic category details page available.
+                }
+            }
+
+            val topTitles = runCatching {
+                fetchNovaBrowsePage(
+                    NovaBrowseRequest(
+                        sectionId = section.id,
+                        filters = mapOf("sort" to "update"),
+                        page = 1
+                    )
+                ).items
+            }.getOrDefault(emptyList())
+
+            return newMovieLoadResponse(
+                "${section.title} · Category",
+                url,
+                TvType.Others,
+                url
+            ) {
+                posterUrl = categoryImage
+                backgroundPosterUrl = categoryImage
+                plot = "Press ▶ / OK to reopen the ${section.title} browser: filters, search and titles."
+                tags = listOf("Category", section.title)
+                recommendations = topTitles
+            }
+        }
+
+        // Normal AnimeXin loading starts here.
         var seriesUrl = fixUrl(url)
 
         var document = cfGet(
@@ -225,7 +285,6 @@ class AnimeXin : NovaBrowseHostAPI() {
             "$mainUrl/"
         ).document
 
-        // If an episode URL is opened, find its series page.
         if ("-episode-" in seriesUrl) {
             val series = document.select(
                 ".ts-breadcrumb a[href], .year a[href]"
@@ -275,28 +334,39 @@ class AnimeXin : NovaBrowseHostAPI() {
 
         val episodes = findEpisodes(document)
 
-        fun info(label: String): String? = document.select(".info-content .spe span")
-            .firstOrNull {
-                it.selectFirst("b")?.text()?.trim()?.removeSuffix(":")
-                    .equals(label, ignoreCase = true)
-            }
-            ?.text()?.substringAfter(':')?.trim()?.ifBlank { null }
+        fun info(label: String): String? =
+            document.select(".info-content .spe span")
+                .firstOrNull {
+                    it.selectFirst("b")?.text()?.trim()?.removeSuffix(":")
+                        .equals(label, ignoreCase = true)
+                }
+                ?.text()?.substringAfter(':')?.trim()?.ifBlank { null }
 
         val kind = info("Type")
         val status = info("Status")
+
         val releaseYear = info("Released")?.let {
             Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull()
         }
-        val genres = document.select(".genxed a").map { it.text().trim() }
+
+        val genres = document.select(".genxed a")
+            .map { it.text().trim() }
             .filter { it.isNotBlank() }
+
         val recommended = cards(
             document.select(".bixbox").firstOrNull {
-                it.selectFirst(".releases h3")?.text()?.contains("Recommended", true) == true
+                it.selectFirst(".releases h3")?.text()
+                    ?.contains("Recommended", true) == true
             }?.selectFirst(".listupd")
         ).filter { it.url != seriesUrl }
 
         if (kind?.contains("Movie", true) == true && episodes.size == 1) {
-            return newMovieLoadResponse(title, seriesUrl, TvType.AnimeMovie, episodes[0].data) {
+            return newMovieLoadResponse(
+                title,
+                seriesUrl,
+                TvType.AnimeMovie,
+                episodes[0].data
+            ) {
                 posterUrl = poster
                 backgroundPosterUrl = background
                 posterHeaders = siteHeaders()
@@ -319,9 +389,14 @@ class AnimeXin : NovaBrowseHostAPI() {
             year = releaseYear
             tags = genres
             recommendations = recommended
+
             showStatus = when {
-                status?.contains("Completed", true) == true -> ShowStatus.Completed
-                status?.contains("Ongoing", true) == true -> ShowStatus.Ongoing
+                status?.contains("Completed", true) == true ->
+                    ShowStatus.Completed
+
+                status?.contains("Ongoing", true) == true ->
+                    ShowStatus.Ongoing
+
                 else -> null
             }
 
@@ -337,6 +412,22 @@ class AnimeXin : NovaBrowseHostAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
+
+        // Play on a category page reopens the Browse screen.
+        val categoryId = NovaBrowseHome.sectionFromUrl(this, data)
+
+        if (categoryId != null) {
+            val activity = CommonActivity.activity
+
+            if (activity != null) {
+                Handler(Looper.getMainLooper()).postDelayed({
+                    NovaBrowseLauncher.openCategory(activity, this)
+                }, 700L)
+            }
+
+            throw ErrorLoadingException("Browse category opened")
+        }
+
         return loadAnimeXin(
             data,
             "$mainUrl/",
@@ -543,6 +634,7 @@ private suspend fun extractAnimeXinOkru(
     }
 
     val hls = meta.path("ondemandHls").asText("")
+
     if (hls.startsWith("http")) {
         emitAnimeXinLink(
             "OK.ru",
@@ -615,6 +707,7 @@ private suspend fun extractAnimeXinRumble(
     }
 
     val captions = json.path("cc").fields()
+
     while (captions.hasNext()) {
         val entry = captions.next()
         val path = entry.value.path("path").asText("")
@@ -631,12 +724,14 @@ private suspend fun extractAnimeXinRumble(
 
 private fun animeXinSubtitleRank(label: String): Int {
     val lower = label.lowercase()
+
     val language = when {
         "all sub" in lower -> 2
         "indo" in lower -> 1
         "eng" in lower -> 0
         else -> 3
     }
+
     return if (language == CfStore.subtitle) -1 else language
 }
 
@@ -647,7 +742,6 @@ private fun animeXinHostRank(url: String): Int = when {
     else -> 3
 }
 
-// Main extractor function.
 private suspend fun loadAnimeXin(
     pageUrl: String,
     siteReferer: String,
@@ -659,7 +753,6 @@ private suspend fun loadAnimeXin(
         siteReferer
     ).document
 
-    // Keep the mirror option's text together with its decoded iframe URL.
     val servers = doc.select("select.mirror option[value]")
         .mapNotNull { option ->
             val value = option.attr("value").trim()
@@ -684,7 +777,6 @@ private suspend fun loadAnimeXin(
         }
         .toMutableList()
 
-    // Also check the currently selected player.
     doc.selectFirst("#pembed iframe")?.let { frame ->
         val src = frame.attr("data-litespeed-src")
             .ifBlank { frame.attr("src") }
@@ -711,7 +803,8 @@ private suspend fun loadAnimeXin(
         }
         .distinctBy { it.url }
         .filterNot { server ->
-            listOf("mega.nz", "d.tube", "odysee.com").any { it in server.url }
+            listOf("mega.nz", "d.tube", "odysee.com")
+                .any { it in server.url }
         }
         .sortedWith(
             compareBy<AnimeXinServer>(
@@ -720,7 +813,6 @@ private suspend fun loadAnimeXin(
             )
         )
 
-    // All servers run together; each one gets at most 10 seconds.
     val results = normalized.amap { server ->
         val links = ConcurrentLinkedQueue<ExtractorLink>()
         val collect: (ExtractorLink) -> Unit = { links.add(it) }
@@ -734,16 +826,34 @@ private suspend fun loadAnimeXin(
 
                 when {
                     "dailymotion.com/embed/video/" in server.url ->
-                        extractAnimeXinDailymotion(server.url, displayName, collect)
+                        extractAnimeXinDailymotion(
+                            server.url,
+                            displayName,
+                            collect
+                        )
 
                     "ok.ru/" in server.url ->
-                        extractAnimeXinOkru(server.url, displayName, collect)
+                        extractAnimeXinOkru(
+                            server.url,
+                            displayName,
+                            collect
+                        )
 
                     "rumble.com/embed/" in server.url ->
-                        extractAnimeXinRumble(server.url, displayName, subtitleCallback, collect)
+                        extractAnimeXinRumble(
+                            server.url,
+                            displayName,
+                            subtitleCallback,
+                            collect
+                        )
 
                     else ->
-                        loadExtractor(server.url, pageUrl, subtitleCallback, collect)
+                        loadExtractor(
+                            server.url,
+                            pageUrl,
+                            subtitleCallback,
+                            collect
+                        )
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -753,7 +863,6 @@ private suspend fun loadAnimeXin(
         links.toList()
     }
 
-    // Hand links to the app in your preferred order.
     results.flatten().forEach {
         found = true
         callback(it)
