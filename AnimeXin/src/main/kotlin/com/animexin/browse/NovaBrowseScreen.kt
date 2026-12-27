@@ -36,7 +36,6 @@ object NovaBrowseScreen {
     private const val PREF_VIEW = "view_mode"
     private const val PREF_SIZE = "poster_size"
 
-    // Renamed to avoid conflict with View.background (Drawable).
     private val pageBackground = Color.rgb(19, 17, 29)
     private val cardColor = Color.rgb(34, 30, 47)
     private val purple = Color.rgb(145, 95, 230)
@@ -178,7 +177,8 @@ object NovaBrowseScreen {
     fun show(
         context: Context,
         browser: NovaBrowse,
-        onOpen: (SearchResponse) -> Unit
+        onOpen: (SearchResponse) -> Unit,
+        onClose: () -> Unit = {}
     ) {
         val preferences = context.getSharedPreferences(
             PREFS,
@@ -209,6 +209,7 @@ object NovaBrowseScreen {
         var request = NovaBrowse.Request()
         var loading = false
         var hasNext = false
+        var itemSelected = false
 
         lateinit var reload: () -> Unit
 
@@ -381,6 +382,7 @@ object NovaBrowseScreen {
         }
 
         fun openItem(item: SearchResponse) {
+            itemSelected = true
             dialog.dismiss()
             onOpen(item)
         }
@@ -735,6 +737,10 @@ object NovaBrowseScreen {
 
         dialog.setOnDismissListener {
             scope.cancel()
+
+            if (!itemSelected) {
+                onClose()
+            }
         }
 
         dialog.show()
