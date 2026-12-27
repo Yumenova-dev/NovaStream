@@ -11,9 +11,7 @@ import com.lagradost.cloudstream3.newHomePageResponse
 import com.lagradost.cloudstream3.newMovieSearchResponse
 
 /**
- * Shared home-screen category row for NovaStream providers.
- *
- * Each provider supplies its own sections and tile image.
+ * Shared home-screen browse row for NovaStream providers.
  */
 object NovaBrowseHome {
 
@@ -35,7 +33,7 @@ object NovaBrowseHome {
     ): List<MainPageData> {
         return listOf(
             MainPageData(
-                "Categories",
+                "Browse",
                 CATEGORY_ROW_DATA,
                 true
             )
