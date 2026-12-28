@@ -1,8 +1,8 @@
 
 package com.animexin
 
-import android.app.Dialog
 import android.content.Context
+import android.app.Dialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,7 +14,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.app
 import com.lagradost.nicehttp.NiceResponse
 import com.novastream.shared.cloudflare.NovaCloudflare
@@ -42,6 +41,13 @@ object CfStore {
 
     fun init(context: Context) {
         this.context = context.applicationContext
+    }
+
+    fun applicationContext(): Context {
+        return context
+            ?: throw IllegalStateException(
+                "AnimeXin Cloudflare context is not initialized"
+            )
     }
 
     var enabled: Boolean
@@ -430,10 +436,10 @@ suspend fun cfGet(
     params: Map<String, String> = emptyMap()
 ): NiceResponse {
 
-    CfStore.init(app)
+    val appContext = CfStore.applicationContext()
 
     return NovaCloudflare.get(
-        context = app,
+        context = appContext,
         extensionId = CF_EXTENSION_ID,
         url = url,
         referer = referer,
