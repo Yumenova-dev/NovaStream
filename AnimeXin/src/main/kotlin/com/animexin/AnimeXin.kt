@@ -1,3 +1,4 @@
+
 package com.animexin
 
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -31,7 +32,6 @@ class AnimeXin : NovaBrowseHostAPI() {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
-    // Donghua artwork for the Browse category tile.
     private val categoryImage =
         "https://p7.itc.cn/q_70/images03/20210721/ca4db92e754a49a79fec9cb14f8036f8.jpeg"
 
@@ -239,41 +239,23 @@ class AnimeXin : NovaBrowseHostAPI() {
                     )
                 }
 
-                NovaBrowseCaller.Caller.DETAILS -> {
-                    CommonActivity.activity?.let { activity ->
-                        activity.runOnUiThread {
-                            NovaBrowseLauncher.openCategory(activity, this)
-                        }
+                NovaBrowseCaller.Caller.DETAILS,
+                NovaBrowseCaller.Caller.OTHER -> {
+                    val activity = CommonActivity.activity
+                        ?: throw ErrorLoadingException(
+                            "CloudStream activity is unavailable"
+                        )
+
+                    activity.runOnUiThread {
+                        NovaBrowseLauncher.openCategory(activity, this)
                     }
                 }
-
-                NovaBrowseCaller.Caller.OTHER -> {
-                    // Keep the synthetic category details page available.
-                }
             }
 
-            val topTitles = runCatching {
-                fetchNovaBrowsePage(
-                    NovaBrowseRequest(
-                        sectionId = section.id,
-                        filters = mapOf("sort" to "update"),
-                        page = 1
-                    )
-                ).items
-            }.getOrDefault(emptyList())
-
-            return newMovieLoadResponse(
-                "${section.title} · Category",
-                url,
-                TvType.Others,
-                url
-            ) {
-                posterUrl = categoryImage
-                backgroundPosterUrl = categoryImage
-                plot = "Press ▶ / OK to reopen the ${section.title} browser: filters, search and titles."
-                tags = listOf("Category", section.title)
-                recommendations = topTitles
-            }
+            // Do not return a fake successful LoadResponse.
+            // This prevents CloudStream from caching the synthetic
+            // category page and blocking later browser openings.
+            return null
         }
 
         // Normal AnimeXin loading starts here.
@@ -412,8 +394,6 @@ class AnimeXin : NovaBrowseHostAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
 
-        // The Browse screen is already launched by load().
-        // Never launch it a second time from the placeholder page's Play action.
         if (NovaBrowseHome.sectionFromUrl(this, data) != null) {
             throw ErrorLoadingException(
                 "Open Browse from the Donghua category"
