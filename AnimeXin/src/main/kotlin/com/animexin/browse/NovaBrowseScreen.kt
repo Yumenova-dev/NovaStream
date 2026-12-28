@@ -36,11 +36,13 @@ object NovaBrowseScreen {
     private const val PREF_VIEW = "view_mode"
     private const val PREF_SIZE = "poster_size"
 
-    private val pageBackground = Color.rgb(19, 17, 29)
-    private val cardColor = Color.rgb(34, 30, 47)
-    private val purple = Color.rgb(145, 95, 230)
+    private val pageBackground = Color.rgb(14, 13, 23)
+    private val cardColor = Color.rgb(29, 26, 42)
+    private val purple = Color.rgb(155, 105, 245)
+    private val purpleLight = Color.rgb(190, 145, 255)
     private val white = Color.WHITE
-    private val muted = Color.rgb(190, 185, 205)
+    private val muted = Color.rgb(177, 171, 195)
+    private val borderColor = Color.rgb(67, 55, 91)
 
     private enum class ViewMode(val label: String) {
         GRID("Grid"),
@@ -57,37 +59,106 @@ object NovaBrowseScreen {
     private fun Context.dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+    private fun roundedBackground(
+        context: Context,
+        color: Int,
+        radius: Int = 14,
+        stroke: Int = 0
+    ) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = context.dp(radius).toFloat()
+
+        if (stroke > 0) {
+            setStroke(context.dp(1), borderColor)
+        }
+    }
+
+    private fun gradientBackground(context: Context) =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.rgb(57, 37, 88),
+                Color.rgb(34, 27, 52),
+                Color.rgb(27, 25, 41)
+            )
+        ).apply {
+            cornerRadius = context.dp(20).toFloat()
+            setStroke(context.dp(1), borderColor)
+        }
+
     private fun label(
         context: Context,
         value: String,
-        size: Float = 16f
+        size: Float = 15f
     ) = TextView(context).apply {
         text = value
         textSize = size
         setTextColor(white)
         setTypeface(null, Typeface.BOLD)
         setPadding(
-            context.dp(4),
-            context.dp(12),
-            context.dp(4),
+            context.dp(3),
+            context.dp(11),
+            context.dp(3),
             context.dp(6)
+        )
+    }
+
+    private fun sectionLabel(
+        context: Context,
+        value: String
+    ) = TextView(context).apply {
+        text = value.uppercase()
+        textSize = 11f
+        letterSpacing = 0.12f
+        setTextColor(purpleLight)
+        setTypeface(null, Typeface.BOLD)
+        setPadding(
+            context.dp(2),
+            context.dp(12),
+            context.dp(2),
+            context.dp(5)
         )
     }
 
     private fun button(
         context: Context,
         value: String,
-        action: () -> Unit
+        action: () -> Unit,
+        primary: Boolean = false
     ) = Button(context).apply {
         text = value
         isAllCaps = false
-        textSize = 14f
+        textSize = 13f
+        setTypeface(null, Typeface.BOLD)
         setTextColor(white)
-        background = GradientDrawable().apply {
-            setColor(Color.rgb(48, 39, 68))
-            cornerRadius = context.dp(12).toFloat()
-            setStroke(context.dp(1), purple)
+        minHeight = context.dp(42)
+        minimumHeight = context.dp(42)
+        setPadding(
+            context.dp(14),
+            context.dp(5),
+            context.dp(14),
+            context.dp(5)
+        )
+
+        background = if (primary) {
+            GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.rgb(145, 86, 225),
+                    Color.rgb(111, 72, 195)
+                )
+            ).apply {
+                cornerRadius = context.dp(12).toFloat()
+            }
+        } else {
+            roundedBackground(
+                context,
+                Color.rgb(43, 36, 59),
+                12,
+                1
+            )
         }
+
         isFocusable = true
         setOnClickListener { action() }
     }
@@ -110,6 +181,20 @@ object NovaBrowseScreen {
             )
 
             this.adapter = adapter
+            background = roundedBackground(
+                context,
+                Color.rgb(38, 33, 51),
+                11,
+                1
+            )
+
+            setPadding(
+                context.dp(8),
+                context.dp(3),
+                context.dp(8),
+                context.dp(3)
+            )
+
             setSelection(
                 selected.coerceIn(
                     0,
@@ -216,63 +301,209 @@ object NovaBrowseScreen {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                context.dp(16),
+                context.dp(14),
                 context.dp(12),
-                context.dp(16),
-                context.dp(12)
+                context.dp(14),
+                context.dp(10)
             )
-            setBackgroundColor(pageBackground)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.rgb(17, 15, 28),
+                    Color.rgb(14, 13, 23),
+                    Color.rgb(19, 15, 30)
+                )
+            )
         }
 
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
 
         val scroll = ScrollView(context).apply {
             isFillViewport = true
+            clipToPadding = false
             addView(content)
         }
 
-        val heading = label(
-            context,
-            "NOVASTREAM  •  DONGHUA",
-            21f
+        // Header
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = gradientBackground(context)
+            setPadding(
+                context.dp(15),
+                context.dp(13),
+                context.dp(10),
+                context.dp(13)
+            )
+        }
+
+        val headerText = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        headerText.addView(
+            TextView(context).apply {
+                text = "NOVA"
+                textSize = 23f
+                setTextColor(white)
+                setTypeface(null, Typeface.BOLD)
+                letterSpacing = 0.08f
+            }
         )
 
+        headerText.addView(
+            TextView(context).apply {
+                text = "STREAM  •  BROWSE"
+                textSize = 10f
+                letterSpacing = 0.16f
+                setTextColor(purpleLight)
+                setTypeface(null, Typeface.BOLD)
+            }
+        )
+
+        header.addView(
+            headerText,
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+
+        val closeButton = TextView(context).apply {
+            text = "✕"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            background = roundedBackground(
+                context,
+                Color.rgb(65, 49, 83),
+                12,
+                1
+            )
+            isFocusable = true
+            setPadding(
+                context.dp(13),
+                context.dp(7),
+                context.dp(13),
+                context.dp(7)
+            )
+            setOnClickListener {
+                dialog.dismiss()
+            }
+        }
+
+        header.addView(closeButton)
+
         val subtitle = TextView(context).apply {
-            text = "Browse anime your way"
+            text = "Discover your next favourite donghua."
             textSize = 13f
             setTextColor(muted)
+            setPadding(
+                context.dp(3),
+                context.dp(9),
+                context.dp(3),
+                context.dp(3)
+            )
+        }
+
+        // Search
+        val searchTitle = sectionLabel(context, "Find your anime")
+
+        val searchRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
         val search = EditText(context).apply {
             hint = "Search anime..."
             setSingleLine(true)
-            textSize = 15f
+            textSize = 14f
             setTextColor(white)
             setHintTextColor(muted)
             setPadding(
-                context.dp(12),
-                context.dp(8),
-                context.dp(12),
-                context.dp(8)
+                context.dp(13),
+                context.dp(9),
+                context.dp(10),
+                context.dp(9)
             )
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(38, 34, 51))
-                cornerRadius = context.dp(10).toFloat()
-                setStroke(context.dp(1), purple)
-            }
+            background = roundedBackground(
+                context,
+                Color.rgb(36, 31, 49),
+                12,
+                1
+            )
         }
 
+        val searchButton = button(
+            context,
+            "Search",
+            {
+                request = browser.updateQuery(
+                    request,
+                    search.text.toString()
+                )
+                reload()
+            },
+            true
+        )
+
+        searchRow.addView(
+            search,
+            LinearLayout.LayoutParams(
+                0,
+                context.dp(48),
+                1f
+            )
+        )
+
+        searchRow.addView(
+            searchButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                context.dp(48)
+            ).apply {
+                leftMargin = context.dp(8)
+            }
+        )
+
+        // Filters panel
         val controls = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            background = roundedBackground(
+                context,
+                Color.rgb(26, 23, 38),
+                16,
+                1
+            )
+            setPadding(
+                context.dp(12),
+                context.dp(4),
+                context.dp(12),
+                context.dp(12)
+            )
         }
 
         val status = TextView(context).apply {
-            text = "Loading..."
-            textSize = 13f
+            text = "Loading anime..."
+            textSize = 12f
             setTextColor(muted)
-            setPadding(0, context.dp(6), 0, context.dp(8))
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBackground(
+                context,
+                Color.rgb(29, 25, 42),
+                10
+            )
+            setPadding(
+                context.dp(11),
+                context.dp(9),
+                context.dp(11),
+                context.dp(9)
+            )
         }
 
         val results = LinearLayout(context).apply {
@@ -284,14 +515,57 @@ object NovaBrowseScreen {
         val pagination = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(
+                0,
+                context.dp(12),
+                0,
+                context.dp(14)
+            )
         }
 
-        content.addView(heading)
+        content.addView(header)
         content.addView(subtitle)
-        content.addView(label(context, "SEARCH"))
-        content.addView(search)
+        content.addView(searchTitle)
+        content.addView(searchRow)
+        content.addView(sectionLabel(context, "Refine results"))
         content.addView(controls)
-        content.addView(label(context, "RESULTS"))
+
+        val resultsHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                context.dp(2),
+                context.dp(8),
+                context.dp(2),
+                context.dp(4)
+            )
+        }
+
+        resultsHeader.addView(
+            TextView(context).apply {
+                text = "ANIME COLLECTION"
+                textSize = 11f
+                letterSpacing = 0.12f
+                setTextColor(purpleLight)
+                setTypeface(null, Typeface.BOLD)
+            },
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+
+        resultsHeader.addView(
+            TextView(context).apply {
+                text = "NOVA"
+                textSize = 10f
+                setTextColor(muted)
+                setTypeface(null, Typeface.BOLD)
+            }
+        )
+
+        content.addView(resultsHeader)
         content.addView(status)
         content.addView(results)
         content.addView(pagination)
@@ -321,18 +595,19 @@ object NovaBrowseScreen {
             val (width, height) = posterDimensions()
 
             val frame = FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    setColor(cardColor)
-                    cornerRadius = context.dp(8).toFloat()
-                }
+                background = roundedBackground(
+                    context,
+                    Color.rgb(39, 33, 53),
+                    10
+                )
                 clipToOutline = true
             }
 
             val placeholder = TextView(context).apply {
-                text = "🎬"
-                textSize = 28f
+                text = "✦"
+                textSize = 30f
                 gravity = Gravity.CENTER
-                setTextColor(muted)
+                setTextColor(purpleLight)
             }
 
             val image = ImageView(context).apply {
@@ -392,15 +667,17 @@ object NovaBrowseScreen {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(
-                    context.dp(8),
-                    context.dp(8),
-                    context.dp(8),
-                    context.dp(8)
+                    context.dp(9),
+                    context.dp(9),
+                    context.dp(9),
+                    context.dp(9)
                 )
-                background = GradientDrawable().apply {
-                    setColor(cardColor)
-                    cornerRadius = context.dp(10).toFloat()
-                }
+                background = roundedBackground(
+                    context,
+                    cardColor,
+                    13,
+                    1
+                )
                 isFocusable = true
                 isClickable = true
                 setOnClickListener { openItem(item) }
@@ -412,7 +689,7 @@ object NovaBrowseScreen {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(
-                    context.dp(10),
+                    context.dp(11),
                     0,
                     context.dp(4),
                     0
@@ -425,14 +702,21 @@ object NovaBrowseScreen {
                     textSize = 15f
                     setTextColor(white)
                     setTypeface(null, Typeface.BOLD)
+                    maxLines = 3
                 }
             )
 
             details.addView(
                 TextView(context).apply {
                     text = item.type?.name ?: "Anime"
-                    textSize = 12f
-                    setTextColor(muted)
+                    textSize = 11f
+                    setTextColor(purpleLight)
+                    setPadding(
+                        0,
+                        context.dp(5),
+                        0,
+                        0
+                    )
                 }
             )
 
@@ -453,9 +737,11 @@ object NovaBrowseScreen {
 
             if (items.isEmpty()) {
                 status.text = "No results found."
+                status.setTextColor(muted)
             } else {
                 status.text =
-                    "${items.size} results • Page ${request.page}"
+                    "${items.size} titles found  •  Page ${request.page}"
+                status.setTextColor(purpleLight)
 
                 when (viewMode) {
                     ViewMode.GRID -> {
@@ -476,18 +762,22 @@ object NovaBrowseScreen {
                                     orientation = LinearLayout.VERTICAL
                                     gravity = Gravity.CENTER
                                     setPadding(
-                                        context.dp(4),
-                                        context.dp(6),
-                                        context.dp(4),
+                                        context.dp(5),
+                                        context.dp(7),
+                                        context.dp(5),
                                         context.dp(8)
                                     )
-                                    background = GradientDrawable().apply {
-                                        setColor(cardColor)
-                                        cornerRadius = context.dp(9).toFloat()
-                                    }
+                                    background = roundedBackground(
+                                        context,
+                                        cardColor,
+                                        12,
+                                        1
+                                    )
                                     isFocusable = true
                                     isClickable = true
-                                    setOnClickListener { openItem(item) }
+                                    setOnClickListener {
+                                        openItem(item)
+                                    }
                                 }
 
                                 card.addView(createPoster(item))
@@ -495,13 +785,14 @@ object NovaBrowseScreen {
                                 card.addView(
                                     TextView(context).apply {
                                         text = item.name
-                                        textSize = 12f
+                                        textSize = 11.5f
                                         setTextColor(white)
                                         maxLines = 2
                                         gravity = Gravity.CENTER
+                                        setTypeface(null, Typeface.BOLD)
                                         setPadding(
                                             context.dp(2),
-                                            context.dp(5),
+                                            context.dp(7),
                                             context.dp(2),
                                             context.dp(2)
                                         )
@@ -521,9 +812,9 @@ object NovaBrowseScreen {
                                     ).apply {
                                         setMargins(
                                             context.dp(4),
+                                            context.dp(5),
                                             context.dp(4),
-                                            context.dp(4),
-                                            context.dp(4)
+                                            context.dp(5)
                                         )
                                     }
                                 )
@@ -548,7 +839,7 @@ object NovaBrowseScreen {
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT
                                 ).apply {
-                                    bottomMargin = context.dp(6)
+                                    bottomMargin = context.dp(8)
                                 }
                             )
                         }
@@ -562,7 +853,7 @@ object NovaBrowseScreen {
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT
                                 ).apply {
-                                    bottomMargin = context.dp(4)
+                                    bottomMargin = context.dp(5)
                                 }
                             )
                         }
@@ -576,7 +867,7 @@ object NovaBrowseScreen {
 
             if (request.page > 1) {
                 pagination.addView(
-                    button(context, "Previous") {
+                    button(context, "‹  Previous") {
                         request = request.copy(
                             page = (request.page - 1).coerceAtLeast(1)
                         )
@@ -587,9 +878,18 @@ object NovaBrowseScreen {
 
             if (hasNext) {
                 pagination.addView(
-                    button(context, "Next") {
-                        request = browser.nextPage(request)
-                        reload()
+                    button(
+                        context,
+                        "Next  ›",
+                        {
+                            request = browser.nextPage(request)
+                            reload()
+                        },
+                        true
+                    ).apply {
+                        if (request.page > 1) {
+                            // Keep the next-page action visually prominent.
+                        }
                     }
                 )
             }
@@ -599,7 +899,7 @@ object NovaBrowseScreen {
             if (loading) return
 
             loading = true
-            status.text = "Loading..."
+            status.text = "Loading anime..."
             results.removeAllViews()
             pagination.removeAllViews()
 
@@ -611,7 +911,10 @@ object NovaBrowseScreen {
                     updatePagination()
                 } catch (error: Exception) {
                     status.text =
-                        "Error: ${error.message ?: "Unable to load results"}"
+                        "Unable to load results: ${error.message ?: "Please try again"}"
+                    status.setTextColor(
+                        Color.rgb(255, 135, 150)
+                    )
                 } finally {
                     loading = false
                 }
@@ -620,8 +923,11 @@ object NovaBrowseScreen {
 
         reload = { loadResults() }
 
+        // Category filters
         section?.filters?.forEach { filter ->
-            controls.addView(label(context, filter.title, 14f))
+            controls.addView(
+                sectionLabel(context, filter.title)
+            )
 
             val choices = listOf(
                 NovaCategories.Option(
@@ -651,11 +957,16 @@ object NovaBrowseScreen {
 
                         reload()
                     }
-                }
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    context.dp(46)
+                )
             )
         }
 
-        controls.addView(label(context, "SORT BY", 14f))
+        // Sorting
+        controls.addView(sectionLabel(context, "Sort by"))
 
         val sortOptions = section?.sorts.orEmpty()
 
@@ -676,10 +987,15 @@ object NovaBrowseScreen {
                         reload()
                     }
                 }
-            }
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                context.dp(46)
+            )
         )
 
-        controls.addView(label(context, "VIEW", 14f))
+        // View mode
+        controls.addView(sectionLabel(context, "Display style"))
 
         controls.addView(
             spinner(
@@ -694,10 +1010,15 @@ object NovaBrowseScreen {
                     .apply()
 
                 reload()
-            }
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                context.dp(46)
+            )
         )
 
-        controls.addView(label(context, "POSTER SIZE", 14f))
+        // Poster size
+        controls.addView(sectionLabel(context, "Poster size"))
 
         controls.addView(
             spinner(
@@ -712,24 +1033,29 @@ object NovaBrowseScreen {
                     .apply()
 
                 reload()
-            }
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                context.dp(46)
+            )
         )
 
+        // Reset filters
         controls.addView(
-            button(context, "Search") {
-                request = browser.updateQuery(
-                    request,
-                    search.text.toString()
-                )
-                reload()
-            }
-        )
-
-        controls.addView(
-            button(context, "Reset filters") {
-                request = browser.reset(request)
-                search.setText("")
-                reload()
+            button(
+                context,
+                "Reset filters",
+                {
+                    request = browser.reset(request)
+                    search.setText("")
+                    reload()
+                }
+            ),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                context.dp(44)
+            ).apply {
+                topMargin = context.dp(13)
             }
         )
 
