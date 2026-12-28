@@ -1,42 +1,33 @@
 
 package com.animexin
 
-import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.Handler
-import android.os.Looper
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.graphics.drawable.StateListDrawable
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.app
 import com.lagradost.nicehttp.NiceResponse
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import com.novastream.shared.cloudflare.NovaCloudflare
 
 private const val CF_URL = "https://animexin.dev/"
+private const val CF_EXTENSION_ID = "animexin"
+
 private const val CF_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 private val NOVA_BG = Color.rgb(15, 13, 24)
 private val NOVA_CARD = Color.rgb(31, 27, 45)
-private val NOVA_PURPLE = Color.rgb(157, 112, 255)
 private val NOVA_LIGHT = Color.rgb(205, 183, 255)
 private val NOVA_MUTED = Color.rgb(165, 158, 183)
 
@@ -54,15 +45,23 @@ object CfStore {
     }
 
     var enabled: Boolean
-        get() = prefs?.getBoolean("enabled", true) ?: true
+        get() = context?.let {
+            NovaCloudflare.isEnabled(it, CF_EXTENSION_ID)
+        } ?: true
         set(value) {
-            prefs?.edit()?.putBoolean("enabled", value)?.apply()
+            context?.let {
+                NovaCloudflare.setEnabled(it, CF_EXTENSION_ID, value)
+            }
         }
 
     var autoOpen: Boolean
-        get() = prefs?.getBoolean("auto_open", true) ?: true
+        get() = context?.let {
+            NovaCloudflare.isAutoEnabled(it, CF_EXTENSION_ID)
+        } ?: true
         set(value) {
-            prefs?.edit()?.putBoolean("auto_open", value)?.apply()
+            context?.let {
+                NovaCloudflare.setAutoEnabled(it, CF_EXTENSION_ID, value)
+            }
         }
 
     var categoriesRow: Boolean
@@ -78,49 +77,29 @@ object CfStore {
             prefs?.edit()?.putInt("subtitle", value)?.apply()
         }
 
-    var cookie: String
-        get() = prefs?.getString("cookie", "") ?: ""
-        set(value) {
-            prefs?.edit()?.putString("cookie", value)?.apply()
-        }
+    val cookie: String
+        get() = context?.let {
+            NovaCloudflare.savedCookie(it, CF_EXTENSION_ID)
+        }.orEmpty()
 
-    var userAgent: String
-        get() = prefs?.getString("ua", "") ?: ""
-        set(value) {
-            prefs?.edit()?.putString("ua", value)?.apply()
-        }
-
-    fun expireClearance() {
-        CookieManager.getInstance().apply {
-            setCookie(CF_URL, "cf_clearance=; Max-Age=0; path=/")
-            setCookie(CF_URL, "cf_clearance=; Max-Age=0; path=/; domain=.animexin.dev")
-            flush()
-        }
-    }
+    val userAgent: String
+        get() = context?.let {
+            NovaCloudflare.savedUserAgent(it, CF_EXTENSION_ID)
+        }.orEmpty()
 
     fun clear() {
-        cookie = ""
-        userAgent = ""
-        expireClearance()
+        context?.let {
+            NovaCloudflare.clear(
+                it,
+                CF_EXTENSION_ID,
+                CF_URL
+            )
+        }
     }
 }
 
 private fun Context.dp(value: Int): Int =
     (value * resources.displayMetrics.density).toInt()
-
-private fun Context.roundedBackground(
-    color: Int,
-    radius: Int = 16,
-    strokeColor: Int = Color.TRANSPARENT
-): GradientDrawable {
-    return GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-        if (strokeColor != Color.TRANSPARENT) {
-            setStroke(dp(1), strokeColor)
-        }
-    }
-}
 
 private fun Context.buttonBackground(): StateListDrawable {
     fun shape(focused: Boolean, pressed: Boolean = false) =
@@ -157,27 +136,26 @@ private fun LinearLayout.label(
     size: Float,
     color: Int
 ) {
-    val view = TextView(context).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        setTypeface(null, Typeface.BOLD)
-        setPadding(0, context.dp(14), 0, context.dp(6))
-    }
-    addView(view)
+    addView(
+        TextView(context).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, context.dp(14), 0, context.dp(6))
+        }
+    )
 }
 
 private fun LinearLayout.description(value: String) {
-    val view = TextView(context).apply {
-        text = value
-        textSize = 12f
-        setTextColor(NOVA_MUTED)
-        setLineSpacing(context.dp(2).toFloat(), 1f)
-        setPadding(0, 0, 0, context.dp(8))
-    }
-
     addView(
-        view,
+        TextView(context).apply {
+            text = value
+            textSize = 12f
+            setTextColor(NOVA_MUTED)
+            setLineSpacing(context.dp(2).toFloat(), 1f)
+            setPadding(0, 0, 0, context.dp(8))
+        },
         LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -204,13 +182,15 @@ private fun LinearLayout.option(
         }
     }
 
-    val params = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        context.dp(54)
+    addView(
+        button,
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            context.dp(54)
+        ).apply {
+            topMargin = context.dp(8)
+        }
     )
-
-    params.topMargin = context.dp(8)
-    addView(button, params)
 
     return button
 }
@@ -241,32 +221,34 @@ private fun settingsHeader(context: Context): LinearLayout {
         }
     }
 
-    val brand = TextView(context).apply {
-        text = "N O V A"
-        textSize = 25f
-        setTextColor(Color.WHITE)
-        setTypeface(null, Typeface.BOLD)
-        letterSpacing = 0.08f
-    }
+    header.addView(
+        TextView(context).apply {
+            text = "N O V A"
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            letterSpacing = 0.08f
+        }
+    )
 
-    val heading = TextView(context).apply {
-        text = "Settings"
-        textSize = 17f
-        setTextColor(Color.WHITE)
-        setTypeface(null, Typeface.BOLD)
-        setPadding(0, context.dp(5), 0, 0)
-    }
+    header.addView(
+        TextView(context).apply {
+            text = "Settings"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, context.dp(5), 0, 0)
+        }
+    )
 
-    val subtitle = TextView(context).apply {
-        text = "Personalise your streaming experience"
-        textSize = 12f
-        setTextColor(NOVA_LIGHT)
-        setPadding(0, context.dp(4), 0, 0)
-    }
-
-    header.addView(brand)
-    header.addView(heading)
-    header.addView(subtitle)
+    header.addView(
+        TextView(context).apply {
+            text = "Personalise your streaming experience"
+            textSize = 12f
+            setTextColor(NOVA_LIGHT)
+            setPadding(0, context.dp(4), 0, 0)
+        }
+    )
 
     return header
 }
@@ -346,7 +328,7 @@ fun showSettings(context: Context) {
 
     content.label("CLOUDFLARE", 11f, NOVA_LIGHT)
     content.description(
-        "Manage website verification and saved access cookies."
+        "Shared NovaStream verification for this extension."
     )
 
     content.option({
@@ -366,16 +348,25 @@ fun showSettings(context: Context) {
     }) {
         dialog.dismiss()
 
-        showCheck(context, CF_URL) { solved ->
-            val message = if (solved) {
-                "Verification saved"
-            } else {
-                "No verification saved"
-            }
+        NovaCloudflare.clear(
+            context,
+            CF_EXTENSION_ID,
+            CF_URL
+        )
 
+        NovaCloudflare.showVerification(
+            context = context,
+            extensionId = CF_EXTENSION_ID,
+            websiteUrl = CF_URL,
+            userAgent = CF_UA
+        ) { solved ->
             Toast.makeText(
                 context,
-                message,
+                if (solved) {
+                    "Verification saved"
+                } else {
+                    "Verification cancelled or not completed"
+                },
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -429,159 +420,30 @@ fun showSettings(context: Context) {
     first.requestFocus()
 }
 
-@SuppressLint("SetJavaScriptEnabled")
-fun showCheck(
-    context: Context,
-    url: String,
-    onDone: (Boolean) -> Unit
-) {
-    val handler = Handler(Looper.getMainLooper())
-
-    val dialog = Dialog(
-        context,
-        android.R.style.Theme_DeviceDefault_NoActionBar
-    )
-
-    val web = WebView(context)
-
-    web.settings.javaScriptEnabled = true
-    web.settings.domStorageEnabled = true
-
-    CookieManager.getInstance().apply {
-        setAcceptCookie(true)
-        setAcceptThirdPartyCookies(web, true)
-    }
-
-    // An old cookie would close this screen at once.
-    CfStore.expireClearance()
-
-    var solved = false
-    var closed = false
-
-    val poll = object : Runnable {
-        override fun run() {
-            if (closed) return
-
-            val cookies = CookieManager.getInstance()
-                .getCookie(url)
-                .orEmpty()
-
-            if ("cf_clearance=" in cookies) {
-                solved = true
-
-                CfStore.cookie = cookies
-                CfStore.userAgent = web.settings.userAgentString
-
-                CookieManager.getInstance().flush()
-                dialog.dismiss()
-            } else {
-                handler.postDelayed(this, 1000)
-            }
-        }
-    }
-
-    web.webViewClient = object : WebViewClient() {
-        override fun onPageFinished(
-            view: WebView?,
-            pageUrl: String?
-        ) {
-            super.onPageFinished(view, pageUrl)
-
-            handler.removeCallbacks(poll)
-            handler.post(poll)
-        }
-    }
-
-    dialog.setContentView(web)
-
-    dialog.setOnDismissListener {
-        closed = true
-        handler.removeCallbacks(poll)
-        web.stopLoading()
-        web.destroy()
-        onDone(solved)
-    }
-
-    dialog.show()
-
-    dialog.window?.setLayout(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.MATCH_PARENT
-    )
-
-    web.loadUrl(url)
-    handler.postDelayed(poll, 1000)
-}
-
-private val cfCheckLock = Mutex()
-
-private fun NiceResponse.isCloudflareBlocked(): Boolean {
-    return (code == 403 || code == 503) &&
-        (
-            text.contains("Just a moment", true) ||
-            text.contains("challenge-platform", true) ||
-            text.contains("cf-chl-", true)
-        )
-}
-
+/**
+ * Compatibility wrapper for the existing AnimeXin scraper.
+ * All requests now pass through the shared NovaCloudflare engine.
+ */
 suspend fun cfGet(
     url: String,
     referer: String,
     params: Map<String, String> = emptyMap()
 ): NiceResponse {
 
-    suspend fun request(): NiceResponse {
-        val headers = mutableMapOf(
-            "User-Agent" to CfStore.userAgent.ifBlank { CF_UA },
-            "Referer" to referer
-        )
+    CfStore.init(app)
 
-        if (CfStore.cookie.isNotBlank()) {
-            headers["Cookie"] = CfStore.cookie
-        }
-
-        return app.get(
+    return NovaCloudflare.get(
+        context = app,
+        extensionId = CF_EXTENSION_ID,
+        url = url,
+        referer = referer,
+        userAgent = CF_UA,
+        params = params
+    ) { headers, requestParams ->
+        app.get(
             url,
-            params = params,
+            params = requestParams,
             headers = headers
         )
-    }
-
-    val first = request()
-
-    if (!CfStore.enabled || !first.isCloudflareBlocked()) {
-        return first
-    }
-
-    return cfCheckLock.withLock {
-        val retry = request()
-
-        if (!retry.isCloudflareBlocked()) {
-            return@withLock retry
-        }
-
-        if (!CfStore.autoOpen) {
-            return@withLock retry
-        }
-
-        val result = CompletableDeferred<Boolean>()
-
-        withContext(Dispatchers.Main) {
-            val activity = CommonActivity.activity
-
-            if (activity == null) {
-                result.complete(false)
-            } else {
-                showCheck(activity, url) { solved ->
-                    result.complete(solved)
-                }
-            }
-        }
-
-        if (result.await()) {
-            request()
-        } else {
-            retry
-        }
     }
 }
