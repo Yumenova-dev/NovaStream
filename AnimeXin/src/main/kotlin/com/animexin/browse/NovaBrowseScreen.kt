@@ -120,6 +120,7 @@ object NovaBrowseScreen {
         )
     }
 
+    // Main button helper.
     private fun button(
         context: Context,
         value: String,
@@ -162,6 +163,18 @@ object NovaBrowseScreen {
         isFocusable = true
         setOnClickListener { action() }
     }
+
+    // Overload for trailing-lambda button calls.
+    private fun button(
+        context: Context,
+        value: String,
+        action: () -> Unit
+    ) = button(
+        context,
+        value,
+        action,
+        false
+    )
 
     private fun spinner(
         context: Context,
@@ -328,7 +341,6 @@ object NovaBrowseScreen {
             addView(content)
         }
 
-        // Header
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -411,7 +423,6 @@ object NovaBrowseScreen {
             )
         }
 
-        // Search
         val searchTitle = sectionLabel(context, "Find your anime")
 
         val searchRow = LinearLayout(context).apply {
@@ -471,7 +482,6 @@ object NovaBrowseScreen {
             }
         )
 
-        // Filters panel
         val controls = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBackground(
@@ -923,7 +933,6 @@ object NovaBrowseScreen {
 
         reload = { loadResults() }
 
-        // Category filters
         section?.filters?.forEach { filter ->
             controls.addView(
                 sectionLabel(context, filter.title)
@@ -965,7 +974,6 @@ object NovaBrowseScreen {
             )
         }
 
-        // Sorting
         controls.addView(sectionLabel(context, "Sort by"))
 
         val sortOptions = section?.sorts.orEmpty()
@@ -994,7 +1002,6 @@ object NovaBrowseScreen {
             )
         )
 
-        // View mode
         controls.addView(sectionLabel(context, "Display style"))
 
         controls.addView(
@@ -1017,7 +1024,6 @@ object NovaBrowseScreen {
             )
         )
 
-        // Poster size
         controls.addView(sectionLabel(context, "Poster size"))
 
         controls.addView(
@@ -1040,7 +1046,6 @@ object NovaBrowseScreen {
             )
         )
 
-        // Reset filters
         controls.addView(
             button(
                 context,
