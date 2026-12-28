@@ -1,4 +1,3 @@
-
 package com.animexin
 
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -32,8 +31,9 @@ class AnimeXin : NovaBrowseHostAPI() {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
+    // Donghua artwork for the Browse category tile.
     private val categoryImage =
-        "https://raw.githubusercontent.com/Yumenova-dev/NovaStream/master/novastream-logo.png"
+        "https://p7.itc.cn/q_70/images03/20210721/ca4db92e754a49a79fec9cb14f8036f8.jpeg"
 
     private fun siteHeaders(): Map<String, String> {
         val headers = mutableMapOf(
