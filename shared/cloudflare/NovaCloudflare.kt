@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -29,8 +30,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Shared Cloudflare verification engine for NovaStream extensions.
  *
- * Each extension gets its own preferences and saved cookies.
- * The verification screen and request handling are shared.
+ * Each extension has its own saved preferences and cookies.
+ * All extensions use the same branded verification interface.
  */
 object NovaCloudflare {
 
@@ -59,7 +60,7 @@ object NovaCloudflare {
     }
 
     // ------------------------------------------------
-    // Extension-specific settings
+    // Extension settings
     // ------------------------------------------------
 
     fun isEnabled(
@@ -195,7 +196,22 @@ object NovaCloudflare {
     }
 
     // ------------------------------------------------
-    // Challenge detection
+    // Website information
+    // ------------------------------------------------
+
+    private fun websiteName(url: String): String {
+        return try {
+            URI(url).host
+                ?.removePrefix("www.")
+                ?.ifBlank { "Website" }
+                ?: "Website"
+        } catch (_: Exception) {
+            "Website"
+        }
+    }
+
+    // ------------------------------------------------
+    // Cloudflare detection
     // ------------------------------------------------
 
     private fun NiceResponse.isCloudflareChallenge(): Boolean {
@@ -211,12 +227,6 @@ object NovaCloudflare {
     // Shared request engine
     // ------------------------------------------------
 
-    /**
-     * request receives the headers to use for the website request.
-     *
-     * The extension supplies its own HTTP request function.
-     * This keeps the shared engine independent of scraper logic.
-     */
     suspend fun get(
         context: Context,
         extensionId: String,
@@ -263,8 +273,7 @@ object NovaCloudflare {
         }
 
         return lockFor(extensionId).withLock {
-            // Another request may have completed verification
-            // while this request was waiting for the lock.
+
             val retry = performRequest()
 
             if (!retry.isCloudflareChallenge()) {
@@ -303,8 +312,15 @@ object NovaCloudflare {
     }
 
     // ------------------------------------------------
-    // Reusable verification screen
+    // NOVA verification interface
     // ------------------------------------------------
+
+    private const val BG = 0xFF202020.toInt()
+    private const val PANEL = 0xFF292929.toInt()
+    private const val PURPLE = 0xFF7770E8.toInt()
+    private const val GREEN = 0xFF35C878.toInt()
+    private const val MUTED = 0xFFAAAAAA.toInt()
+    private const val WHITE = 0xFFFFFFFF.toInt()
 
     private fun rounded(
         color: Int,
@@ -319,21 +335,34 @@ object NovaCloudflare {
         label: String,
         backgroundColor: Int
     ): Button {
+        val density =
+            context.resources.displayMetrics.density
+
         return Button(context).apply {
             text = label
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.WHITE)
+            setTextColor(WHITE)
+            minHeight = 0
+            minimumHeight = 0
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(
+                (12 * density).toInt(),
+                0,
+                (12 * density).toInt(),
+                0
+            )
             background = rounded(
                 backgroundColor,
-                18f * context.resources.displayMetrics.density
+                18f * density
             )
         }
     }
 
     /**
-     * Opens the real website in a WebView.
-     * Cloudflare controls which challenge or checkbox appears.
+     * Opens the actual protected website.
+     * The Cloudflare challenge is never simulated.
      */
     fun showVerification(
         context: Context,
@@ -349,9 +378,13 @@ object NovaCloudflare {
             android.R.style.Theme_DeviceDefault_NoActionBar
         )
 
-        val density = context.resources.displayMetrics.density
+        val density =
+            context.resources.displayMetrics.density
 
-        fun dp(value: Int) = (value * density).toInt()
+        fun dp(value: Int) =
+            (value * density).toInt()
+
+        val site = websiteName(websiteUrl)
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -361,52 +394,62 @@ object NovaCloudflare {
                 dp(18),
                 dp(14)
             )
-            setBackgroundColor(Color.rgb(27, 27, 27))
+            setBackgroundColor(BG)
         }
+
+        // --------------------------------------------
+        // Header
+        // --------------------------------------------
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(
-                dp(4),
-                dp(10),
-                dp(4),
-                dp(14)
+                dp(2),
+                dp(12),
+                dp(2),
+                dp(16)
             )
         }
 
         val shield = TextView(context).apply {
-            text = "◈"
-            textSize = 27f
+            text = "✓"
+            textSize = 29f
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(190, 174, 255))
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(GREEN)
             background = rounded(
-                Color.rgb(45, 43, 76),
+                0xFF343052.toInt(),
                 dp(50).toFloat()
             )
         }
 
         header.addView(
             shield,
-            LinearLayout.LayoutParams(dp(48), dp(48))
+            LinearLayout.LayoutParams(
+                dp(50),
+                dp(50)
+            )
         )
 
         val heading = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(4), 0)
         }
 
         val title = TextView(context).apply {
             text = "Quick security check"
             textSize = 19f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(WHITE)
         }
 
         val subtitle = TextView(context).apply {
-            text = "Website protected by Cloudflare"
+            text = "$site · protected by Cloudflare"
             textSize = 13f
-            setTextColor(Color.LTGRAY)
+            setTextColor(MUTED)
+            maxLines = 1
         }
 
         heading.addView(title)
@@ -421,12 +464,43 @@ object NovaCloudflare {
             )
         )
 
-        val web = WebView(context)
+        val close = TextView(context).apply {
+            text = "×"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(MUTED)
+            setPadding(dp(8), 0, dp(4), 0)
+            setOnClickListener {
+                finish(false)
+            }
+        }
 
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.settings.loadsImagesAutomatically = true
-        web.settings.userAgentString = userAgent
+        header.addView(
+            close,
+            LinearLayout.LayoutParams(
+                dp(42),
+                dp(50)
+            )
+        )
+
+        // --------------------------------------------
+        // Actual website WebView
+        // --------------------------------------------
+
+        val web = WebView(context).apply {
+            setBackgroundColor(Color.BLACK)
+            isVerticalScrollBarEnabled = true
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            loadsImagesAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = true
+            userAgentString = userAgent
+        }
 
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -437,12 +511,50 @@ object NovaCloudflare {
         var closed = false
         var callbackSent = false
 
+        // --------------------------------------------
+        // Status area
+        // --------------------------------------------
+
+        val status = TextView(context).apply {
+            text = "Checking website security..."
+            textSize = 14f
+            setTextColor(GREEN)
+            setPadding(
+                0,
+                dp(16),
+                0,
+                dp(8)
+            )
+        }
+
+        val helper = TextView(context).apply {
+            text =
+                "Complete the security check if one appears. " +
+                "This screen closes automatically after verification."
+            textSize = 12f
+            setTextColor(MUTED)
+            setPadding(
+                0,
+                dp(2),
+                0,
+                dp(12)
+            )
+        }
+
+        // --------------------------------------------
+        // Finish and callback
+        // --------------------------------------------
+
         fun finish(success: Boolean) {
             if (closed) return
 
             solved = success
             dialog.dismiss()
         }
+
+        // --------------------------------------------
+        // Automatic Cloudflare cookie detection
+        // --------------------------------------------
 
         val poll = object : Runnable {
             override fun run() {
@@ -457,6 +569,8 @@ object NovaCloudflare {
                 }
 
                 if (hasClearance(cookies)) {
+
+                    // Save the complete cookie string for this extension.
                     saveVerification(
                         context,
                         extensionId,
@@ -465,14 +579,37 @@ object NovaCloudflare {
                     )
 
                     CookieManager.getInstance().flush()
-                    finish(true)
+
+                    status.text =
+                        "Verified! Loading $site..."
+
+                    status.setTextColor(GREEN)
+
+                    helper.text =
+                        "Verification successful. Returning to the website..."
+
+                    solved = true
+
+                    // Give the success status time to appear,
+                    // then close the verification screen.
+                    handler.postDelayed(
+                        {
+                            finish(true)
+                        },
+                        750
+                    )
                 } else {
                     handler.postDelayed(this, 900)
                 }
             }
         }
 
+        // --------------------------------------------
+        // WebView navigation
+        // --------------------------------------------
+
         web.webViewClient = object : WebViewClient() {
+
             override fun onPageFinished(
                 view: WebView?,
                 pageUrl: String?
@@ -480,24 +617,20 @@ object NovaCloudflare {
                 super.onPageFinished(view, pageUrl)
 
                 if (!closed && !solved) {
+                    status.text =
+                        "Complete the Cloudflare security check"
+
+                    status.setTextColor(GREEN)
+
                     handler.removeCallbacks(poll)
                     handler.post(poll)
                 }
             }
         }
 
-        val helper = TextView(context).apply {
-            text = "Complete the security check on the website. " +
-                "This screen will close after verification succeeds."
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
-            setPadding(
-                dp(4),
-                dp(12),
-                dp(4),
-                dp(12)
-            )
-        }
+        // --------------------------------------------
+        // Reload and Cancel buttons
+        // --------------------------------------------
 
         val actions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -507,13 +640,13 @@ object NovaCloudflare {
         val reload = makeButton(
             context,
             "Reload",
-            Color.rgb(76, 72, 151)
+            PURPLE
         )
 
         val cancel = makeButton(
             context,
             "Cancel",
-            Color.rgb(48, 48, 48)
+            0xFF303030.toInt()
         )
 
         actions.addView(
@@ -535,8 +668,13 @@ object NovaCloudflare {
         )
 
         reload.setOnClickListener {
-            expireClearance(websiteUrl)
+            if (solved || closed) return@setOnClickListener
+
+            status.text = "Checking website security..."
+            status.setTextColor(GREEN)
+
             web.reload()
+
             handler.removeCallbacks(poll)
             handler.postDelayed(poll, 900)
         }
@@ -544,6 +682,10 @@ object NovaCloudflare {
         cancel.setOnClickListener {
             finish(false)
         }
+
+        // --------------------------------------------
+        // Assemble interface
+        // --------------------------------------------
 
         root.addView(header)
 
@@ -556,6 +698,7 @@ object NovaCloudflare {
             )
         )
 
+        root.addView(status)
         root.addView(helper)
         root.addView(actions)
 
@@ -563,6 +706,7 @@ object NovaCloudflare {
 
         dialog.setOnDismissListener {
             closed = true
+
             handler.removeCallbacks(poll)
 
             try {
@@ -580,14 +724,16 @@ object NovaCloudflare {
 
         dialog.show()
 
-        dialog.window?.setBackgroundDrawableResource(
-            android.R.color.transparent
-        )
+        dialog.window?.apply {
+            setBackgroundDrawableResource(
+                android.R.color.transparent
+            )
 
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
+            setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
 
         web.loadUrl(websiteUrl)
         handler.postDelayed(poll, 900)
